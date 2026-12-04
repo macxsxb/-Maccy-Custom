@@ -132,18 +132,22 @@ struct ToolbarView: View {
     case itemOptions
   }
 
+  private var toolbarItems: [HistoryItemDecorator] {
+    appState.toolbarItems
+  }
+
   private var shouldUnpin: Bool {
-    return appState.navigator.selection.items.allSatisfy { $0.isPinned }
+    return toolbarItems.allSatisfy { $0.isPinned }
   }
 
   private var pinActionDisabled: Bool {
-    return appState.navigator.selection.items.contains { $0.isPinned }
-      && appState.navigator.selection.items.contains { !$0.isPinned }
+    return toolbarItems.contains { $0.isPinned }
+      && toolbarItems.contains { !$0.isPinned }
   }
 
   private var selectedImageItem: HistoryItemDecorator? {
-    guard appState.navigator.selection.count == 1,
-          let item = appState.navigator.selection.first,
+    guard toolbarItems.count == 1,
+          let item = toolbarItems.first,
           item.hasImage else {
       return nil
     }
@@ -161,19 +165,36 @@ struct ToolbarView: View {
   }
 
   private var editItemEnabled: Bool {
-    guard appState.navigator.selection.count == 1 else { return false }
-    guard let item = appState.navigator.selection.first else { return false }
+    guard toolbarItems.count == 1 else { return false }
+    guard let item = toolbarItems.first else { return false }
     return item.hasPlainText || item.hasRichText || item.hasImage
   }
 
   private var editableItem: HistoryItemDecorator? {
     guard editItemEnabled else { return nil }
-    return appState.navigator.selection.first
+    return toolbarItems.first
+  }
+
+  /// Capture the exact state at the moment a toolbar button fires. This makes
+  /// the "before vs after clicking a list row" difference directly observable:
+  /// selection IDs, the preview's lead ID, the resolved toolbar target, the
+  /// enabled flags, and whether the panel currently accepts key/mouse input.
+  private func logToolbarState(_ action: String) {
+    func shortIDs(_ items: [HistoryItemDecorator]) -> String {
+      items.map { String($0.id.uuidString.prefix(8)) }.joined(separator: ",")
+    }
+    let panel = AppState.shared.appDelegate?.panel
+    PreviewToolbarDebug.log(
+      "STATE \(action) sel=[\(shortIDs(appState.navigator.selection.items))] "
+      + "lead=\(appState.navigator.leadHistoryItem.map { String($0.id.uuidString.prefix(8)) } ?? "nil") "
+      + "toolbar=[\(shortIDs(toolbarItems))] editEnabled=\(editItemEnabled) "
+      + "key=\(panel?.isKeyWindow ?? false) movable=\(panel?.isMovableByWindowBackground ?? false)"
+    )
   }
 
   var body: some View {
     HStack {
-      if !appState.navigator.selection.isEmpty {
+      if !toolbarItems.isEmpty {
         Spacer()
 
         if selectedImageItem != nil {
@@ -188,15 +209,16 @@ struct ToolbarView: View {
         }
 
         ToolbarButton {
-          let ids = appState.navigator.selection.items.map(\.id.uuidString).joined(separator: ",")
+          logToolbarState("pin")
+          let ids = toolbarItems.map(\.id.uuidString).joined(separator: ",")
           PreviewToolbarDebug.log("CALLBACK pin ids=[\(ids)]")
           withAnimation {
             appState.togglePin()
           }
-          let nowPinned = appState.navigator.selection.items.map { $0.isPinned ? "1" : "0" }.joined(separator: ",")
+          let nowPinned = toolbarItems.map { $0.isPinned ? "1" : "0" }.joined(separator: ",")
           PreviewToolbarDebug.log("DATA pin done isPinned=[\(nowPinned)]")
         } label: {
-          if (appState.navigator.selection.items.allSatisfy { $0.isPinned }) {
+          if (toolbarItems.allSatisfy { $0.isPinned }) {
             Image(systemName: "pin.slash.fill")
           } else {
             Image(systemName: "pin")
@@ -211,6 +233,7 @@ struct ToolbarView: View {
         .disabled(pinActionDisabled)
 
         ToolbarButton {
+          logToolbarState("edit")
           let id = editableItem?.id.uuidString ?? "nil"
           PreviewToolbarDebug.log("CALLBACK edit id=\(id) enabled=\(editItemEnabled)")
           // Store only the stable ID in the shared AppState. A local @State here
@@ -227,7 +250,8 @@ struct ToolbarView: View {
         .accessibilityIdentifier("edit-item")
 
         ToolbarButton {
-          let ids = appState.navigator.selection.items.map(\.id.uuidString).joined(separator: ",")
+          logToolbarState("delete")
+          let ids = toolbarItems.map(\.id.uuidString).joined(separator: ",")
           PreviewToolbarDebug.log("CALLBACK delete ids=[\(ids)]")
           appState.deleteSelection()
           PreviewToolbarDebug.log("DATA delete done remainingLead=\(appState.navigator.leadHistoryItem?.id.uuidString ?? "nil")")

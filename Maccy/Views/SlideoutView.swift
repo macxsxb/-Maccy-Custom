@@ -30,6 +30,17 @@ private final class PreviewHostingView<Content: View>: NSHostingView<Content> {
     hoverArea = area
   }
 
+  /// Maccy is an LSUIElement and the panel is a `.nonactivatingPanel`. After a
+  /// hotkey opens it, AppKit can still treat the app as inactive and consume
+  /// the very first mouse-down as an activation click instead of delivering it
+  /// to the view. Clicking a list row first masked this: that click became the
+  /// activation click, so every later toolbar click worked. Accept the first
+  /// mouse here so a direct click on a toolbar button fires on the first press.
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+    PreviewToolbarDebug.log("HIT acceptsFirstMouse -> true")
+    return true
+  }
+
   override func mouseEntered(with event: NSEvent) {
     AppState.shared.appDelegate?.panel.isMovableByWindowBackground = false
     super.mouseEntered(with: event)
@@ -60,8 +71,9 @@ private final class PreviewHostingView<Content: View>: NSHostingView<Content> {
     let panel = AppState.shared.appDelegate?.panel
     let hostFrame = frame
     let winFrame = panel?.frame ?? .zero
+    let hitView = panel?.contentView?.hitTest(event.locationInWindow, with: nil)
     PreviewToolbarDebug.log(
-      "HIT preview host mouseDown local=\(String(format: "%.0f", Double(p.x))),\(String(format: "%.0f", Double(p.y))) host=\(String(format: "%.0f", Double(hostFrame.origin.x))),\(String(format: "%.0f", Double(hostFrame.origin.y))),\(String(format: "%.0f", Double(hostFrame.width))),\(String(format: "%.0f", Double(hostFrame.height))) win=\(String(format: "%.0f", Double(winFrame.origin.x))),\(String(format: "%.0f", Double(winFrame.origin.y))),\(String(format: "%.0f", Double(winFrame.width))) state=\(AppState.shared.preview.state) movable=\(panel?.isMovableByWindowBackground ?? false)"
+      "HIT preview host mouseDown local=\(String(format: "%.0f", Double(p.x))),\(String(format: "%.0f", Double(p.y))) host=\(String(format: "%.0f", Double(hostFrame.origin.x))),\(String(format: "%.0f", Double(hostFrame.origin.y))),\(String(format: "%.0f", Double(hostFrame.width))),\(String(format: "%.0f", Double(hostFrame.height))) win=\(String(format: "%.0f", Double(winFrame.origin.x))),\(String(format: "%.0f", Double(winFrame.origin.y))),\(String(format: "%.0f", Double(winFrame.width))) state=\(AppState.shared.preview.state) movable=\(panel?.isMovableByWindowBackground ?? false) key=\(panel?.isKeyWindow ?? false) appActive=\(NSApp.isActive) hit=\(hitView?.className() ?? "nil")"
     )
     super.mouseDown(with: event)
   }

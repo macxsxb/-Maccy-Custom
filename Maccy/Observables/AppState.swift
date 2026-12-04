@@ -30,6 +30,21 @@ class AppState: Sendable {
     return navigator.isDragAndDropInProgress || isEditingItem
   }
 
+  /// The records the preview toolbar acts on.
+  ///
+  /// The drawer can auto-open and display `leadHistoryItem` before the list has
+  /// ever been clicked (fresh launch + hotkey). In that state a selection-only
+  /// source leaves the toolbar aimed at nothing, which looks like "buttons do
+  /// nothing until I click a row". Prefer the real selection when present, but
+  /// fall back to the item actually shown in the preview so the target is
+  /// always initialized as soon as there is something to preview.
+  var toolbarItems: [HistoryItemDecorator] {
+    let selected = navigator.selection.items
+    if !selected.isEmpty { return selected }
+    if let lead = navigator.leadHistoryItem { return [lead] }
+    return []
+  }
+
   var searchVisible: Bool {
     if !Defaults[.showSearch] { return false }
     switch Defaults[.searchVisibility] {
@@ -88,8 +103,9 @@ class AppState: Sendable {
 
   @MainActor
   func togglePin() {
+    let items = toolbarItems
     withTransaction(Transaction()) {
-      navigator.selection.forEach { _, item in
+      for item in items {
         history.togglePin(item)
       }
     }
@@ -103,11 +119,12 @@ class AppState: Sendable {
 
   @MainActor
   func deleteSelection() {
-    guard let leadItem = navigator.leadHistoryItem else { return }
+    let items = toolbarItems
+    guard let leadItem = items.first else { return }
     let nextUnselectedItem = history.nearestVisible(to: leadItem) { !$0.isSelected }
 
     withTransaction(Transaction()) {
-      navigator.selection.forEach { _, item in
+      for item in items {
         history.delete(item)
       }
       navigator.select(item: nextUnselectedItem)

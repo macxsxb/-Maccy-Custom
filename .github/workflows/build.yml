@@ -1,0 +1,72 @@
+name: Build Maccy
+
+# Manual-only: this workflow produces a personal ad-hoc signed build and is not
+# intended to replace the official signed/notarized release.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Maccy 2.8.0 and its SwiftPM dependencies require Swift 6.2. The arm64
+  # macOS 15 runner image ships Xcode 26.3 at this exact path.
+  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+  SCHEME: Maccy
+  CONFIGURATION: Release
+  # The requesting Mac is Apple Silicon. Change to "arm64 x86_64" if a
+  # universal binary is preferred.
+  TARGET_ARCHS: arm64
+
+jobs:
+  build:
+    name: Release (arm64, ad-hoc signed)
+    runs-on: macos-15
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Verify toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: Build Release
+        run: |
+          xcodebuild \
+            -project Maccy.xcodeproj \
+            -scheme "$SCHEME" \
+            -configuration "$CONFIGURATION" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            ARCHS="$TARGET_ARCHS" \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY=- \
+            CODE_SIGNING_ALLOWED=YES \
+            DEVELOPMENT_TEAM= \
+            PROVISIONING_PROFILE_SPECIFIER= \
+            build
+
+      - name: Verify signature
+        run: |
+          APP="$RUNNER_TEMP/DerivedData/Build/Products/Release/Maccy.app"
+          test -d "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+
+      - name: Package ZIP
+        run: |
+          mkdir -p "$RUNNER_TEMP/artifacts"
+          cd "$RUNNER_TEMP/DerivedData/Build/Products/Release"
+          ditto -c -k --sequesterRsrc --keepParent Maccy.app \
+            "$RUNNER_TEMP/artifacts/Maccy-Release-arm64-adhoc.zip"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Maccy-Release-arm64-adhoc
+          path: ${{ runner.temp }}/artifacts/Maccy-Release-arm64-adhoc.zip
+          if-no-files-found: error
+          retention-days: 30

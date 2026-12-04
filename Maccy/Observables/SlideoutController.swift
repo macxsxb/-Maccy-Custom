@@ -1,3 +1,4 @@
+import AppKit
 import Defaults
 import Logging
 import Observation
@@ -98,9 +99,10 @@ class SlideoutController {
   var state: SlideoutState = .closed
   var resizingMode: ResizingMode = .none
 
-  // The preview starts hidden. Only the fade animation changes this value;
-  // in slide mode the view is kept fully opaque.
-  var previewOpacity: Double = 0
+  /// The AppKit view hosting the slideout. Fade mode animates its `alphaValue`
+  /// with NSAnimationContext (Core Animation), matching TopTab's crossfade.
+  /// Animating SwiftUI `.opacity()` here re-evaluates the view tree per frame.
+  weak var slideoutContainerView: NSView?
   var usesFadeAnimation: Bool { Defaults[.previewAnimation] == .fade }
   private var fadeToken: UInt = 0
 
@@ -174,6 +176,9 @@ class SlideoutController {
   }
 
   private func togglePreviewWithSlide() {
+    // Switching from fade back to slide must leave the preview fully opaque.
+    slideoutContainerView?.alphaValue = 1
+
     withAnimation(.easeInOut(duration: Self.animationDuration), completionCriteria: .removed) {
       if let window = nswindow {
         togglePreviewStateWithAnimation(windowFrame: window.frame)
@@ -215,9 +220,12 @@ class SlideoutController {
     }
   }
 
-  // Fade mode avoids animating the window frame, which is the source of the
-  // resizing stutter. The window jumps to its final frame in one step and the
-  // preview content fades in/out through SwiftUI opacity instead.
+  // Same mechanism as TopTab's fade style: the window frame is fixed for the
+  // whole animation and only the NSView's alphaValue is animated by AppKit.
+  // This is composited by Core Animation without re-evaluating SwiftUI views.
+  private static let fadeInDuration: TimeInterval = 0.2
+  private static let fadeOutDuration: TimeInterval = 0.15
+
   private func togglePreviewWithFade() {
     guard let window = nswindow else { return }
 
@@ -225,10 +233,13 @@ class SlideoutController {
     let token = fadeToken
     let opening = !state.isOpen
 
-    // Set the starting opacity before the view is inserted, so the change is
-    // never animated in the wrong direction.
-    if opening {
-      previewOpacity = 0
+    // Start from the current alpha so a rapid close/open never flashes.
+    // Setting alphaValue directly also stops any in-flight alpha animation.
+    let container = slideoutContainerView
+    let fromAlpha = container?.alphaValue ?? 0
+    container?.alphaValue = fromAlpha
+    if opening && state == .closed {
+      container?.alphaValue = 0
     }
 
     togglePreviewStateWithAnimation(windowFrame: window.frame)
@@ -252,27 +263,25 @@ class SlideoutController {
     }
     let targetFrame = NSRect(origin: newOrigin, size: newSize)
 
+    // One-step frame change. On close the window keeps its expanded size until
+    // the fade-out finishes, so nothing is resized during the animation.
     if opening {
-      // Grow the window in a single step. Its background is transparent, so
-      // only the fading content becomes visible.
       window.setFrame(targetFrame, display: true)
-      // Run on the next turn so the view is inserted while still transparent.
-      DispatchQueue.main.async {
-        let controller = AppState.shared.preview
-        guard controller.fadeToken == token else { return }
-        controller.previewOpacity = 1
-      }
-    } else {
-      // Crossfade out in place. The window keeps its size for the whole fade,
-      // so no layout pass is triggered frame by frame.
-      previewOpacity = 0
     }
 
-    // Finish after the fade. On close the window collapses in a single step
-    // once the content is already invisible.
-    DispatchQueue.main.asyncAfter(deadline: .now() + Self.animationDuration) {
+    let targetAlpha: CGFloat = opening ? 1 : 0
+    let duration = opening ? Self.fadeInDuration : Self.fadeOutDuration
+
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = duration
+      context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+      if let container {
+        container.animator().alphaValue = targetAlpha
+      }
+    } completionHandler: {
       let controller = AppState.shared.preview
       guard controller.fadeToken == token else { return }
+      controller.slideoutContainerView?.alphaValue = targetAlpha
       if !opening {
         controller.nswindow?.setFrame(targetFrame, display: true)
       }

@@ -282,6 +282,27 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     }
   }
 
+  /// Close synchronously for actions that send a synthetic Cmd+V right after
+  /// (e.g. double-click paste). Waiting for the fade to finish can leave this
+  /// panel as key window, so Cmd+V is delivered to Maccy instead of the target
+  /// application. Focus must be released before `Clipboard.paste()` posts.
+  func closeImmediately() {
+    guard isPresented else { return }
+
+    fadeToken += 1
+    let appState = AppState.shared
+    isPresented = false
+    if isKeyWindow {
+      super.resignKey()
+    }
+    ignoresMouseEvents = true
+    statusBarButton?.isHighlighted = false
+    appState.preview.cancelAutoOpen()
+    appState.preview.cancelFadeAnimations()
+    onClose()
+    finishClose()
+  }
+
   private func finishClose() {
     super.close()
     alphaValue = 0

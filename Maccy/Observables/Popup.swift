@@ -51,8 +51,12 @@ class Popup {
   }
 
   private var eventsMonitor: Any?
+  // Tighter-than-system window used together with clickCount so that a
+  // deliberate second single click (collapse the preview) is not mistaken for
+  // a paste double-click when it happens within the system's 0.5s threshold.
   private var lastClickTime: TimeInterval = 0
   private var lastClickLocation: NSPoint = .zero
+  private let pasteDoubleClickWindow: TimeInterval = 0.3
   private let doubleClickLogger = Logger(subsystem: "org.p0deje.Maccy", category: "double-click")
 
   private var state: PopupState = .toggle
@@ -91,8 +95,14 @@ class Popup {
   }
 
   func close() {
-    lastClickTime = 0
     AppState.shared.appDelegate?.panel.close()  // close() calls reset
+  }
+
+  /// Synchronous close used before posting a synthetic Cmd+V. The panel must
+  /// give up key-window status before the paste event is posted, otherwise the
+  /// event is delivered to Maccy and nothing appears in the target app.
+  func closeForPaste() {
+    AppState.shared.appDelegate?.panel.closeImmediately()
   }
 
   func isClosed() -> Bool {
@@ -164,62 +174,48 @@ class Popup {
       return event
     }
 
-    // Use screen coordinates for every geometric check. The panel resizes when
-    // the preview opens on single click, so window coordinates of the same
-    // physical point shift between the two clicks of a double click.
-    let windowPoint = event.locationInWindow
-    let screenPoint: NSPoint
-    if let eventWindow = event.window {
-      screenPoint = NSPoint(
-        x: eventWindow.frame.origin.x + windowPoint.x,
-        y: eventWindow.frame.origin.y + windowPoint.y
-      )
-    } else {
-      screenPoint = NSEvent.mouseLocation
-    }
+    // Use screen coordinates. The panel resizes and can change origin when the
+    // preview opens on the first click, so window coordinates of one physical
+    // point differ between the two clicks of a double click.
+    let screenPoint = NSEvent.mouseLocation
+    guard panel.frame.contains(screenPoint) else { return event }
 
-    // Ignore clicks outside the panel.
-    guard panel.frame.contains(screenPoint) else {
-      lastClickTime = 0
-      return event
-    }
+    // Keep the search field's native double-click (word selection). The header
+    // sits at the top of the panel; use its stored height instead of the
+    // current firstResponder, which may be a container view covering the whole
+    // panel and would otherwise swallow every click on the list.
+    let headerBottom = panel.frame.maxY - panel.headerHeight - Popup.verticalPadding
+    if screenPoint.y > headerBottom { return event }
 
-    // Keep the search field's native double-click (word selection). The panel
-    // holds focus in the search field the whole time, so checking only the
-    // firstResponder's *type* would wrongly skip every list-item click. Check
-    // whether the click actually lands inside the focused text view instead.
-    if let responder = panel.firstResponder as? NSView {
-      let responderFrame = responder.convert(responder.bounds, to: nil)
-      if responderFrame.contains(windowPoint) {
-        lastClickTime = 0
-        return event
-      }
-    }
-
+    // Require both the system's classification AND a tighter 0.3s/12pt window.
+    // The old 0.5s heuristic alone misread a deliberate second single click
+    // (meant to collapse the preview) as a paste double-click.
     let now = event.timestamp
-    let isDoubleClick = event.clickCount >= 2 ||
-      (now - lastClickTime <= 0.5 &&
-        hypot(screenPoint.x - lastClickLocation.x, screenPoint.y - lastClickLocation.y) <= 10)
+    let isPasteDoubleClick = event.clickCount >= 2 &&
+      (now - lastClickTime <= pasteDoubleClickWindow) &&
+      hypot(screenPoint.x - lastClickLocation.x, screenPoint.y - lastClickLocation.y) <= 12
     lastClickTime = now
     lastClickLocation = screenPoint
-    doubleClickLogger.info(
-      "mouseUp clickCount=\(event.clickCount) double=\(isDoubleClick) point=\(screenPoint.x, privacy: .public),\(screenPoint.y, privacy: .public)"
+    doubleClickLogger.notice(
+      "mouseUp clickCount=\(event.clickCount) pasteDouble=\(isPasteDoubleClick)"
     )
+    guard isPasteDoubleClick else { return event }
 
-    guard isDoubleClick else { return event }
-
-    // The first click already selected and copied the record, so paste it.
     Task { @MainActor in
       let state = AppState.shared
-      guard let item = state.navigator.leadHistoryItem else { return }
-      state.popup.close()
+      guard let item = state.navigator.leadHistoryItem else {
+        self.doubleClickLogger.notice("paste skipped: no lead item")
+        return
+      }
+      state.popup.closeForPaste()
       Clipboard.shared.copy(item.item, removeFormatting: Defaults[.removeFormattingByDefault])
       Clipboard.shared.paste()
       state.history.searchQuery = ""
-      self.doubleClickLogger.info("paste dispatched")
+      self.doubleClickLogger.notice("paste dispatched")
     }
 
-    // Consume the second mouse-up so it doesn't issue a redundant copy.
+    // Consume the second mouse-up so the SwiftUI tap gesture does not toggle
+    // the preview a second time on top of the paste.
     return nil
   }
 

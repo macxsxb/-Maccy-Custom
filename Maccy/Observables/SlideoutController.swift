@@ -252,29 +252,33 @@ class SlideoutController {
     }
     let targetFrame = NSRect(origin: newOrigin, size: newSize)
 
-    if !opening {
+    if opening {
+      // Grow the window in a single step. Its background is transparent, so
+      // only the fading content becomes visible.
+      window.setFrame(targetFrame, display: true)
+      // Run on the next turn so the view is inserted while still transparent.
+      DispatchQueue.main.async {
+        let controller = AppState.shared.preview
+        guard controller.fadeToken == token else { return }
+        controller.previewOpacity = 1
+      }
+    } else {
+      // Crossfade out in place. The window keeps its size for the whole fade,
+      // so no layout pass is triggered frame by frame.
       previewOpacity = 0
     }
 
-    NSAnimationContext.runAnimationGroup { context in
-      // Opening expands the window in one step; only the content fades in.
-      // Closing collapses it while the content fades out.
-      context.duration = opening ? 0.01 : Self.animationDuration
-      context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-      context.completionHandler = {
-        guard self.fadeToken == token else { return }
-        if opening {
-          self.previewOpacity = 1
-        }
-        self.completeFade(expectedState: expectedState)
+    // Finish after the fade. On close the window collapses in a single step
+    // once the content is already invisible.
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.animationDuration) {
+      let controller = AppState.shared.preview
+      guard controller.fadeToken == token else { return }
+      if !opening {
+        controller.nswindow?.setFrame(targetFrame, display: true)
       }
-      window.animator().setFrame(targetFrame, display: true)
-    }
-  }
-
-  private func completeFade(expectedState: SlideoutState) {
-    if state == expectedState {
-      state = expectedState.animationDone()
+      if controller.state == expectedState {
+        controller.state = expectedState.animationDone()
+      }
     }
   }
 

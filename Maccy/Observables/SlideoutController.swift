@@ -21,11 +21,10 @@ enum PreviewAnimation: String, CaseIterable, Identifiable, CustomStringConvertib
   }
 }
 
-// Slow, gentle crossfade used by the fade style (slide style keeps the
-// original frame-based animation in togglePreviewWithSlide()). Both directions
-// are deliberately slow: the preview eases in and out instead of popping.
-let previewFadeInDuration: TimeInterval = 0.5
-let previewFadeOutDuration: TimeInterval = 0.55
+// Same fade timing as TopTab's switch bar: 0.2s in / 0.15s out with
+// easeInEaseOut. The slide style keeps its original frame animation.
+let previewFadeInDuration: TimeInterval = 0.2
+let previewFadeOutDuration: TimeInterval = 0.15
 
 enum SlideoutState {
   case opening

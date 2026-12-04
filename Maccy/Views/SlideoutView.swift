@@ -81,13 +81,12 @@ private struct SlideoutAlphaHost<Hosted: View>: NSViewRepresentable {
 
     let duration = controller.state.isOpen
       ? previewFadeInDuration : previewFadeOutDuration
-    // Fade-in is linear; fade-out uses easeOut so opacity settles near zero
-    // instead of disappearing abruptly on the last frame.
+    // TopTab-style fade: both directions use easeInEaseOut and the frame stays
+    // fixed, so only opacity changes. Starting from the current alpha keeps
+    // rapid toggles continuous.
     NSAnimationContext.runAnimationGroup { ctx in
       ctx.duration = duration
-      ctx.timingFunction = target == 1
-        ? CAMediaTimingFunction(name: .linear)
-        : CAMediaTimingFunction(name: .easeOut)
+      ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
       nsView.animator().alphaValue = target
     }
   }

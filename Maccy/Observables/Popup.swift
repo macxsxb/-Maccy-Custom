@@ -195,7 +195,7 @@ class Popup {
     // animates and the window origin moves.
     let preview = AppState.shared.preview
     if preview.state.isOpen {
-      let windowPoint = panel.convert(screenPoint, from: nil)
+      let windowPoint = (panel as NSWindow).convert(screenPoint, from: nil)
       let previewRightEdge = preview.effectivePreviewWidth + Popup.previewGap
       if windowPoint.x >= 0 && windowPoint.x <= previewRightEdge {
         return event

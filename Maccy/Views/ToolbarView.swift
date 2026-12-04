@@ -147,7 +147,7 @@ struct ToolbarView: View {
           withAnimation {
             appState.togglePin()
           }
-          let nowPinned = appState.navigator.selection.items.map(\.isPinned).joined(separator: ",")
+          let nowPinned = appState.navigator.selection.items.map { $0.isPinned ? "1" : "0" }.joined(separator: ",")
           PreviewToolbarDebug.log("DATA pin done isPinned=[\(nowPinned)]")
         } label: {
           if (appState.navigator.selection.items.allSatisfy { $0.isPinned }) {

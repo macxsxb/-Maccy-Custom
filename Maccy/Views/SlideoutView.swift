@@ -35,6 +35,17 @@ private final class PreviewHostingView<Content: View>: NSHostingView<Content> {
     super.mouseExited(with: event)
   }
 
+  override func mouseDown(with event: NSEvent) {
+    // Confirm the click actually reaches the preview's AppKit host. This is the
+    // first link in the hit-test -> callback -> data -> UI debug chain.
+    let p = convert(event.locationInWindow, from: nil)
+    let panel = AppState.shared.appDelegate?.panel
+    PreviewToolbarDebug.log(
+      "HIT preview host mouseDown at \(String(format: "%.1f", Double(p.x))),\(String(format: "%.1f", Double(p.y))) panelNil=\(panel == nil) movableBG=\(panel?.isMovableByWindowBackground ?? false)"
+    )
+    super.mouseDown(with: event)
+  }
+
   // Explicit (empty) deinit works around the Swift 6.2/6.3 -O optimizer
   // crash on synthesized deinit of NSView subclasses.
   deinit {}
@@ -150,21 +161,15 @@ where Content: View, Slideout: View {
   }
 
   var body: some View {
+    // Pure left-to-right layout. The original build used LTR and its toolbar
+    // worked. Forcing .rightToLeft on this HStack mirrored the coordinate
+    // space of the nested NSHostingView: the buttons rendered in the right
+    // place but hit-testing resolved to mirrored x coordinates, so no click
+    // ever reached them. To pin the drawer on the left we instead reverse the
+    // *physical* order of the children (preview, divider, main panel) while
+    // keeping every view in a normal LTR coordinate space.
     HStack(spacing: 0) {
-      VStack(spacing: 0) {
-        content()
-      }
-      .environment(\.layoutDirection, .leftToRight)
-      .frame(width: controller.contentWidth.rounded(), alignment: .leading)
-      .fixedSize(horizontal: true, vertical: false)
-
-      resizeDivider()
-
-      // Wrap the AppKit host in a SwiftUI VStack and apply frame/clipping/
-      // hit-testing to the wrapper, matching the original, verified layout.
-      // Applying .clipped() directly to an NSViewRepresentable makes SwiftUI
-      // install a clipping layer on the NSHostingView that breaks mouse
-      // hit-testing: the toolbar buttons render but never receive clicks.
+      // Preview drawer on the left.
       VStack(spacing: 0) {
         SlideoutHost(controller: controller, content: slideout())
       }
@@ -177,10 +182,18 @@ where Content: View, Slideout: View {
       // Only a fully closed drawer is inert. A cancelled or in-flight
       // animation must not disable the toolbar.
       .allowsHitTesting(controller.state != .closed)
+
+      resizeDivider()
+
+      // Main panel on the right, anchored to the window's trailing edge.
+      VStack(spacing: 0) {
+        content()
+      }
+      .environment(\.layoutDirection, .leftToRight)
+      .frame(width: controller.contentWidth.rounded(), alignment: .leading)
+      .fixedSize(horizontal: true, vertical: false)
     }
-    // Right-to-left HStack puts the first child (the main panel) on the right
-    // and the preview on the left, with their shared edge held fixed.
-    .environment(\.layoutDirection, .rightToLeft)
+    .environment(\.layoutDirection, .leftToRight)
     .fixedSize(horizontal: true, vertical: false)
   }
 }

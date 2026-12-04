@@ -189,6 +189,19 @@ class Popup {
     let headerBottom = panel.frame.maxY - AppState.shared.popup.headerHeight - Popup.verticalPadding
     if screenPoint.y > headerBottom { return event }
 
+    // The preview drawer (and its toolbar) is pinned to the left edge of the
+    // panel. Clicks there belong to the preview, never to double-click paste.
+    // Converting to window coordinates keeps this correct while the drawer
+    // animates and the window origin moves.
+    let preview = AppState.shared.preview
+    if preview.state.isOpen {
+      let windowPoint = panel.convert(screenPoint, from: nil)
+      let previewRightEdge = preview.effectivePreviewWidth + Popup.previewGap
+      if windowPoint.x >= 0 && windowPoint.x <= previewRightEdge {
+        return event
+      }
+    }
+
     // Require both the system's classification AND a tighter 0.3s/12pt window.
     // The old 0.5s heuristic alone misread a deliberate second single click
     // (meant to collapse the preview) as a paste double-click.

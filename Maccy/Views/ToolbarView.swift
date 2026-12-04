@@ -1,6 +1,18 @@
 import Defaults
 import KeyboardShortcuts
+import OSLog
 import SwiftUI
+
+/// Full-chain debug logging for the preview toolbar. Read with:
+///   log show --last 10m --style compact --predicate 'subsystem == "org.p0deje.Maccy" AND category == "toolbar-debug"'
+/// The chain is: HIT (AppKit mouse down) -> CALLBACK (button action) ->
+/// ID (target record) -> DATA (model change) -> UI (view refresh).
+enum PreviewToolbarDebug {
+  private static let logger = Logger(subsystem: "org.p0deje.Maccy", category: "toolbar-debug")
+  static func log(_ message: String) {
+    logger.notice("\(message, privacy: .public)")
+  }
+}
 
 private struct KeyboardShortcutHelpModifier: ViewModifier {
   // A nil name produces help text without a keyboard shortcut substitution.
@@ -130,9 +142,13 @@ struct ToolbarView: View {
         }
 
         ToolbarButton {
+          let ids = appState.navigator.selection.items.map(\.id.uuidString).joined(separator: ",")
+          PreviewToolbarDebug.log("CALLBACK pin ids=[\(ids)]")
           withAnimation {
             appState.togglePin()
           }
+          let nowPinned = appState.navigator.selection.items.map(\.isPinned).joined(separator: ",")
+          PreviewToolbarDebug.log("DATA pin done isPinned=[\(nowPinned)]")
         } label: {
           if (appState.navigator.selection.items.allSatisfy { $0.isPinned }) {
             Image(systemName: "pin.slash.fill")
@@ -149,8 +165,11 @@ struct ToolbarView: View {
         .disabled(pinActionDisabled)
 
         ToolbarButton {
+          let id = editableItem?.id.uuidString ?? "nil"
+          PreviewToolbarDebug.log("CALLBACK edit id=\(id) enabled=\(editItemEnabled)")
           appState.isEditingItem = true
           editingItem = editableItem
+          PreviewToolbarDebug.log("DATA edit sheet present=\(editingItem != nil)")
         } label: {
           Image(systemName: "pencil.and.list.clipboard")
         }
@@ -159,7 +178,10 @@ struct ToolbarView: View {
         .accessibilityIdentifier("edit-item")
 
         ToolbarButton {
+          let ids = appState.navigator.selection.items.map(\.id.uuidString).joined(separator: ",")
+          PreviewToolbarDebug.log("CALLBACK delete ids=[\(ids)]")
           appState.deleteSelection()
+          PreviewToolbarDebug.log("DATA delete done remainingLead=\(appState.navigator.leadHistoryItem?.id.uuidString ?? "nil")")
         } label: {
           Image(systemName: "trash")
         }

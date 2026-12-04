@@ -17,6 +17,10 @@ env:
   # The requesting Mac is Apple Silicon. Change to "arm64 x86_64" if a
   # universal binary is preferred.
   TARGET_ARCHS: arm64
+  # Xcode 26.3's Swift 6.2.4 optimizer crashes in EarlyPerfInliner on this
+  # project's synthesized deinit. Keep Release configuration but disable the
+  # Swift optimizer to work around the toolchain bug.
+  SWIFT_OPTIMIZATION_LEVEL: -Onone
 
 jobs:
   build:
@@ -47,6 +51,7 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             ARCHS="$TARGET_ARCHS" \
             ONLY_ACTIVE_ARCH=NO \
+            SWIFT_OPTIMIZATION_LEVEL="$SWIFT_OPTIMIZATION_LEVEL" \
             CODE_SIGN_STYLE=Manual \
             CODE_SIGN_IDENTITY=- \
             CODE_SIGNING_ALLOWED=YES \

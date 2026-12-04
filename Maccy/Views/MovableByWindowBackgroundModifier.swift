@@ -10,7 +10,14 @@ private struct ExcludeFromWindowMovableByBackgroundModifier: ViewModifier {
         // instance with a nil appDelegate, leaving window dragging enabled and
         // swallowing every toolbar click.
         if let window = AppState.shared.appDelegate?.panel {
-          window.isMovableByWindowBackground = !inside
+          if inside {
+            window.isMovableByWindowBackground = false
+          } else if AppState.shared.preview.state == .closed {
+            // A hover-exit from the divider or the pins list can happen while
+            // the pointer is over the preview toolbar. Re-enabling dragging
+            // there made the first toolbar click turn into a window drag.
+            window.isMovableByWindowBackground = true
+          }
         }
       }
   }

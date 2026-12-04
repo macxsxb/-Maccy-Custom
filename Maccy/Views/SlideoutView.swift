@@ -47,14 +47,22 @@ private final class PreviewHostingView<Content: View>: NSHostingView<Content> {
   }
 
   override func mouseExited(with event: NSEvent) {
-    AppState.shared.appDelegate?.panel.isMovableByWindowBackground = true
+    // Never re-enable background dragging while the drawer is visible. The
+    // window frame changes during the open animation, which can deliver a
+    // spurious mouseExited even while the pointer is over the toolbar. Doing
+    // so made the first toolbar click turn into a window drag.
+    if AppState.shared.preview.state == .closed {
+      AppState.shared.appDelegate?.panel.isMovableByWindowBackground = true
+    }
     super.mouseExited(with: event)
   }
 
   override func mouseMoved(with event: NSEvent) {
     // Keep the drag flag correct even when the pointer was already inside the
     // drawer before it opened (no mouseEntered in that case).
-    if let panel = AppState.shared.appDelegate?.panel, panel.isMovableByWindowBackground {
+    if AppState.shared.preview.state != .closed,
+       let panel = AppState.shared.appDelegate?.panel,
+       panel.isMovableByWindowBackground {
       panel.isMovableByWindowBackground = false
     }
     super.mouseMoved(with: event)

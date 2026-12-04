@@ -36,29 +36,55 @@ private struct SlideoutAlphaHost<Hosted: View>: NSViewRepresentable {
     self.content = content()
   }
 
-  func makeCoordinator() -> SlideoutController { controller }
+  func makeCoordinator() -> Coordinator { Coordinator() }
+
+  final class Coordinator {
+    var appliedAlpha: CGFloat = -1
+  }
 
   func makeNSView(context: Context) -> NSHostingView<Hosted> {
     let view = NSHostingView(rootView: content)
     view.wantsLayer = true
-    view.alphaValue = context.coordinator.usesFadeAnimation ? 0 : 1
-    context.coordinator.slideoutContainerView = view
+    view.alphaValue = targetAlpha
+    context.coordinator.appliedAlpha = targetAlpha
+    controller.slideoutContainerView = view
     return view
+  }
+
+  /// Derived from controller state so the fade is driven by SwiftUI updates
+  /// (which happen only after the view is mounted), never by a pre-mount timer.
+  private var targetAlpha: CGFloat {
+    controller.state.isOpen ? 1 : 0
   }
 
   func updateNSView(_ nsView: NSHostingView<Hosted>, context: Context) {
     nsView.rootView = content
-    // Don't touch alpha here. The controller animates it with AppKit and
-    // writing a value during a SwiftUI update would cancel the in-flight fade
-    // (and could leave the preview stuck transparent).
+    let target = targetAlpha
+    guard context.coordinator.appliedAlpha != target else { return }
+    context.coordinator.appliedAlpha = target
+
+    // Start from the current value so rapid close/open transitions blend
+    // smoothly instead of snapping. NSAnimationContext animates the layer's
+    // alpha on the compositor thread — no SwiftUI view re-evaluation per frame.
+    let fromAlpha = nsView.layer?.presentation()?.opacity ?? nsView.alphaValue
+    nsView.alphaValue = fromAlpha
+
+    let duration = controller.state.isOpen
+      ? previewFadeInDuration : previewFadeOutDuration
+    NSAnimationContext.runAnimationGroup { ctx in
+      ctx.duration = duration
+      ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+      nsView.animator().alphaValue = target
+    }
   }
 
   static func dismantleNSView(
     _ nsView: NSHostingView<Hosted>,
-    coordinator: SlideoutController
+    coordinator: Coordinator
   ) {
-    if coordinator.slideoutContainerView === nsView {
-      coordinator.slideoutContainerView = nil
+    let controller = AppState.shared.preview
+    if controller.slideoutContainerView === nsView {
+      controller.slideoutContainerView = nil
     }
   }
 }

@@ -4,6 +4,10 @@ import Logging
 import Observation
 import SwiftUI
 
+// Shared crossfade timings, used by both the controller and the hosting view.
+let previewFadeInDuration: TimeInterval = 0.2
+let previewFadeOutDuration: TimeInterval = 0.15
+
 enum SlideoutState {
   case opening
   case closing
@@ -222,12 +226,10 @@ class SlideoutController {
     }
   }
 
-  // Same mechanism as TopTab's fade style: the window frame is fixed for the
-  // whole animation and only the NSView's alphaValue is animated by AppKit.
-  // This is composited by Core Animation without re-evaluating SwiftUI views.
-  private static let fadeInDuration: TimeInterval = 0.2
-  private static let fadeOutDuration: TimeInterval = 0.15
-
+  // The window frame changes in one step; only opacity animates. The alpha
+  // animation itself is owned by SlideoutAlphaHost and driven directly from
+  // `state`, so it always runs after SwiftUI has mounted the hosting view.
+  // Animating it from here raced view creation and left the preview at alpha 0.
   private func togglePreviewWithFade() {
     guard let window = nswindow else { return }
 
@@ -256,43 +258,26 @@ class SlideoutController {
     }
     let targetFrame = NSRect(origin: newOrigin, size: newSize)
 
-    // One-step frame change. Only opacity animates; the frame never resizes
-    // during the fade, matching the top-tab crossfade.
+    // Grow/shrink the window in a single step, never per frame.
     if opening {
       window.setFrame(targetFrame, display: true)
     }
 
-    let targetAlpha: CGFloat = opening ? 1 : 0
-    let duration = opening ? Self.fadeInDuration : Self.fadeOutDuration
     // Precompute outside the @Sendable completion: comparing isolated enum
     // conformances there is not allowed under strict concurrency.
     let finalState = expectedState.animationDone()
+    let duration = opening ? previewFadeInDuration : previewFadeOutDuration
 
-    // SwiftUI only inserts SlideoutAlphaHost after state becomes .opening, so
-    // on the first open slideoutContainerView does not exist yet at this point.
-    // Defer the alpha animation one run-loop turn so the hosting view exists;
-    // otherwise its initial alpha of 0 never animates up and the preview looks
-    // empty. Starting from the current alpha keeps rapid toggles flicker-free.
-    DispatchQueue.main.async {
+    // The hosting view fades via its own `onChange`/`updateNSView` path. Here we
+    // only advance state after the matching duration and reclaim the width on
+    // close. A token invalidates stale completions on rapid toggles.
+    DispatchQueue.main.asyncAfter(deadline: .now() + duration) {
       let controller = AppState.shared.preview
       guard controller.fadeToken == token else { return }
-      let container = controller.slideoutContainerView
-      let fromAlpha = container?.alphaValue ?? 0
-      container?.alphaValue = fromAlpha
-
-      NSAnimationContext.runAnimationGroup { context in
-        context.duration = duration
-        context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        container?.animator().alphaValue = targetAlpha
-      } completionHandler: {
-        let c = AppState.shared.preview
-        guard c.fadeToken == token else { return }
-        c.slideoutContainerView?.alphaValue = targetAlpha
-        if !opening {
-          c.nswindow?.setFrame(targetFrame, display: true)
-        }
-        c.state = finalState
+      if !opening {
+        controller.nswindow?.setFrame(targetFrame, display: true)
       }
+      controller.state = finalState
     }
   }
 

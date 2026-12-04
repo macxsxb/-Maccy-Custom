@@ -36,3 +36,7 @@
 "OpenPreferencesWarning" = "⚠️ 隱藏底部選單時，可按 ⌘, (command+comma) 顯示偏好設定。";
 "ShowHexColorSwatch" = "顯示十六進位顏色色塊";
 "ShowHexColorSwatchTooltip" = "在十六進位顏色代碼旁邊顯示顏色色塊。";
+"PreviewAnimation" = "預覽動畫：";
+"PreviewAnimationFade" = "淡入淡出";
+"PreviewAnimationSlide" = "抽屜式（滑動）";
+"PreviewAnimationTooltip" = "淡入淡出：柔和改變透明度；抽屜式：從側邊滑入預覽。\n預設：淡入淡出。";

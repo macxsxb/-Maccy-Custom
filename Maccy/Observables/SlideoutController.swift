@@ -4,9 +4,27 @@ import Logging
 import Observation
 import SwiftUI
 
-// Shared crossfade timings, used by both the controller and the hosting view.
-let previewFadeInDuration: TimeInterval = 0.2
-let previewFadeOutDuration: TimeInterval = 0.15
+// How the preview layer appears and disappears.
+enum PreviewAnimation: String, CaseIterable, Identifiable, CustomStringConvertible, Defaults.Serializable {
+  case fade
+  case slide
+
+  var id: Self { self }
+
+  var description: String {
+    switch self {
+    case .fade:
+      return NSLocalizedString("PreviewAnimationFade", tableName: "AppearanceSettings", comment: "")
+    case .slide:
+      return NSLocalizedString("PreviewAnimationSlide", tableName: "AppearanceSettings", comment: "")
+    }
+  }
+}
+
+// Slow, gentle crossfade used by the fade style (slide style keeps the
+// original frame-based animation in togglePreviewWithSlide()).
+let previewFadeInDuration: TimeInterval = 0.4
+let previewFadeOutDuration: TimeInterval = 0.3
 
 enum SlideoutState {
   case opening
@@ -107,9 +125,8 @@ class SlideoutController {
   /// with NSAnimationContext (Core Animation), matching TopTab's crossfade.
   /// Animating SwiftUI `.opacity()` here re-evaluates the view tree per frame.
   weak var slideoutContainerView: NSView?
-  // This build always uses the unified fade animation for both the main panel
-  // and the preview. No user-facing toggle is introduced in this clean build.
-  var usesFadeAnimation: Bool { true }
+  // Preview animation style is user-selectable in Appearance preferences.
+  var usesFadeAnimation: Bool { Defaults[.previewAnimation] == .fade }
   private var fadeToken: UInt = 0
 
   var nswindow: NSWindow? {

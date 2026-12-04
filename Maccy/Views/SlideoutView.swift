@@ -56,8 +56,10 @@ private struct SlideoutAlphaHost<Hosted: View>: NSViewRepresentable {
 
   /// Derived from controller state so the fade is driven by SwiftUI updates
   /// (which happen only after the view is mounted), never by a pre-mount timer.
+  /// In slide mode the preview stays fully opaque — only the frame moves.
   private var targetAlpha: CGFloat {
-    controller.state.isOpen ? 1 : 0
+    if !controller.usesFadeAnimation { return 1 }
+    return controller.state.isOpen ? 1 : 0
   }
 
   func updateNSView(_ nsView: NSHostingView<Hosted>, context: Context) {

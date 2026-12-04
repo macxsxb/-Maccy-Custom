@@ -10,6 +10,7 @@ struct AppearanceSettingsPane: View {
   @Default(.imageMaxHeight) private var imageHeight
   @Default(.openPreviewAutomatically) private var openPreviewAutomatically
   @Default(.previewDelay) private var previewDelay
+  @Default(.previewAnimation) private var previewAnimation
   @Default(.highlightMatch) private var highlightMatch
   @Default(.menuIcon) private var menuIcon
   @Default(.showInStatusBar) private var showInStatusBar
@@ -122,6 +123,18 @@ struct AppearanceSettingsPane: View {
             .accessibilityLabel(Text("PreviewDelay", tableName: "AppearanceSettings"))
         }
         .disabled(!openPreviewAutomatically)
+      }
+
+      Settings.Section(label: { Text("PreviewAnimation", tableName: "AppearanceSettings") }) {
+        Picker("", selection: $previewAnimation) {
+          ForEach(PreviewAnimation.allCases) { animation in
+            Text(animation.description)
+          }
+        }
+        .labelsHidden()
+        .frame(width: 141, alignment: .leading)
+        .help(Text("PreviewAnimationTooltip", tableName: "AppearanceSettings"))
+        .accessibilityLabel(Text("PreviewAnimation", tableName: "AppearanceSettings"))
       }
 
       Settings.Section(

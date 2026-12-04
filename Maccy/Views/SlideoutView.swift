@@ -40,8 +40,10 @@ private final class PreviewHostingView<Content: View>: NSHostingView<Content> {
     // first link in the hit-test -> callback -> data -> UI debug chain.
     let p = convert(event.locationInWindow, from: nil)
     let panel = AppState.shared.appDelegate?.panel
+    let hostFrame = frame
+    let winFrame = panel?.frame ?? .zero
     PreviewToolbarDebug.log(
-      "HIT preview host mouseDown at \(String(format: "%.1f", Double(p.x))),\(String(format: "%.1f", Double(p.y))) panelNil=\(panel == nil) movableBG=\(panel?.isMovableByWindowBackground ?? false)"
+      "HIT preview host mouseDown local=\(String(format: "%.0f", Double(p.x))),\(String(format: "%.0f", Double(p.y))) host=\(String(format: "%.0f", Double(hostFrame.origin.x))),\(String(format: "%.0f", Double(hostFrame.origin.y))),\(String(format: "%.0f", Double(hostFrame.width))),\(String(format: "%.0f", Double(hostFrame.height))) win=\(String(format: "%.0f", Double(winFrame.origin.x))),\(String(format: "%.0f", Double(winFrame.origin.y))),\(String(format: "%.0f", Double(winFrame.width))) state=\(AppState.shared.preview.state)"
     )
     super.mouseDown(with: event)
   }

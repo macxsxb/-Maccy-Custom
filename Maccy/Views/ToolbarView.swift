@@ -1,16 +1,32 @@
 import Defaults
+import Foundation
 import KeyboardShortcuts
 import OSLog
 import SwiftUI
 
-/// Full-chain debug logging for the preview toolbar. Read with:
-///   log show --last 10m --style compact --predicate 'subsystem == "org.p0deje.Maccy" AND category == "toolbar-debug"'
+/// Full-chain debug logging for the preview toolbar. Writes to a plain file so
+/// it can always be read (unified logging is not queryable on every setup):
+///   cat /tmp/maccy-toolbar-debug.log
 /// The chain is: HIT (AppKit mouse down) -> CALLBACK (button action) ->
 /// ID (target record) -> DATA (model change) -> UI (view refresh).
 enum PreviewToolbarDebug {
   private static let logger = Logger(subsystem: "org.p0deje.Maccy", category: "toolbar-debug")
+  private static let fileURL = URL(fileURLWithPath: "/tmp/maccy-toolbar-debug.log")
+  private static let lock = NSLock()
+
   static func log(_ message: String) {
     logger.notice("\(message, privacy: .public)")
+    let line = "\(ISO8601DateFormatter().string(from: Date())) \(message)\n"
+    lock.lock()
+    defer { lock.unlock() }
+    guard let data = line.data(using: .utf8) else { return }
+    if let handle = try? FileHandle(forWritingTo: fileURL) {
+      defer { try? handle.close() }
+      try? handle.seekToEnd()
+      try? handle.write(contentsOf: data)
+    } else {
+      try? data.write(to: fileURL, options: .atomic)
+    }
   }
 }
 
@@ -50,12 +66,20 @@ struct ToolbarButton<Label: View>: View {
   let label: () -> Label
 
   var body: some View {
-    Button(action: action) {
+    Button(action: {
+      PreviewToolbarDebug.log("BUTTON action fired")
+      action()
+    }) {
       label()
     }
     .buttonStyle(.plain)
     .frame(height: 23)
     .excludeFromWindowMovableByBackground()
+    .simultaneousGesture(
+      TapGesture().onEnded {
+        PreviewToolbarDebug.log("BUTTON tap gesture ended")
+      }
+    )
   }
 
   func shortcutKeyHelp(

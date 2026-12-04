@@ -315,6 +315,11 @@ class SlideoutController {
   /// completion cannot reopen or keep a preview alive.
   func cancelAnimations() {
     animationToken += 1
+    // A cancelled callback must never leave the UI stuck in a transient state
+    // (which would also disable the preview toolbar via hit-testing).
+    if state.isAnimating {
+      state = state.animationDone()
+    }
   }
 
   // MARK: - Resizing

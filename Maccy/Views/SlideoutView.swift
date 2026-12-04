@@ -10,23 +10,35 @@ private struct SlideoutHost<Hosted: View>: NSViewRepresentable {
 
   func makeCoordinator() -> SlideoutController { controller }
 
-  func makeNSView(context: Context) -> NSHostingView<Hosted> {
-    let view = NSHostingView(rootView: content)
+  /// The nested hosting view does not inherit SwiftUI environment values on its
+  /// own. Re-inject the values the preview depends on so localized strings and
+  /// shared navigation state stay identical to the main panel.
+  private func hostedView(_ context: Context) -> AnyView {
+    AnyView(
+      content
+        .environment(AppState.shared)
+        .environment(\.locale, context.environment.locale)
+        .environment(\.layoutDirection, .leftToRight)
+    )
+  }
+
+  func makeNSView(context: Context) -> NSHostingView<AnyView> {
+    let view = NSHostingView(rootView: hostedView(context))
     view.wantsLayer = true
     view.alphaValue = 1
     controller.slideoutContainerView = view
     return view
   }
 
-  func updateNSView(_ nsView: NSHostingView<Hosted>, context: Context) {
-    nsView.rootView = content
+  func updateNSView(_ nsView: NSHostingView<AnyView>, context: Context) {
+    nsView.rootView = hostedView(context)
     if !controller.state.isAnimating {
       nsView.alphaValue = 1
     }
   }
 
   static func dismantleNSView(
-    _ nsView: NSHostingView<Hosted>,
+    _ nsView: NSHostingView<AnyView>,
     coordinator: SlideoutController
   ) {
     if coordinator.slideoutContainerView === nsView {
@@ -115,7 +127,9 @@ where Content: View, Slideout: View {
       .frame(width: controller.effectivePreviewWidth.rounded(), alignment: .leading)
       .fixedSize(horizontal: true, vertical: false)
       .clipped()
-      .allowsHitTesting(controller.state == .open)
+      // Match the original rule: only a fully closed drawer is inert. A
+      // cancelled or in-flight animation must not disable the toolbar.
+      .allowsHitTesting(controller.state != .closed)
     }
     // Right-to-left HStack puts the first child (the main panel) on the right
     // and the preview on the left, with their shared edge held fixed.

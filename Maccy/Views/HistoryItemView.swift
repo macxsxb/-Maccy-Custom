@@ -23,6 +23,7 @@ struct HistoryItemView: View {
   }
 
   @Default(.showHexColorSwatch) private var showHexColorSwatch
+  @Default(.doubleClickToPaste) private var doubleClickToPaste
   @Environment(AppState.self) private var appState
 
   private var colorSwatchImage: NSImage? {
@@ -31,6 +32,18 @@ struct HistoryItemView: View {
   }
 
   private func performSelect() {
+    if doubleClickToPaste {
+      // Single click only copies and keeps the popup open, so a second click
+      // can paste the very same item directly at the cursor.
+      if NSEvent.modifierFlags.contains(.command) && appState.multiSelectionEnabled {
+        appState.navigator.addToSelection(item: item)
+      } else {
+        appState.navigator.select(item: item)
+        Clipboard.shared.copy(item.item, removeFormatting: Defaults[.removeFormattingByDefault])
+      }
+      return
+    }
+
     if NSEvent.modifierFlags.contains(.command) && appState.multiSelectionEnabled {
       appState.navigator.addToSelection(item: item)
     } else {
@@ -38,6 +51,16 @@ struct HistoryItemView: View {
       Task {
         appState.history.select(item, flags: flags)
       }
+    }
+  }
+
+  private func performDoubleClickPaste() {
+    guard doubleClickToPaste else { return }
+    AppState.shared.popup.close()
+    Clipboard.shared.copy(item.item, removeFormatting: Defaults[.removeFormattingByDefault])
+    Clipboard.shared.paste()
+    Task {
+      appState.history.searchQuery = ""
     }
   }
 
@@ -60,6 +83,9 @@ struct HistoryItemView: View {
     }
     .accessibilityIdentifier("copy-history-item")
     .buttonAction(performSelect)
+    .simultaneousGesture(
+      TapGesture(count: 2).onEnded { _ in performDoubleClickPaste() }
+    )
     .onAppear {
       item.ensureThumbnailImage()
     }

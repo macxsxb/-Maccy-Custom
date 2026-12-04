@@ -1,6 +1,22 @@
 import AppKit
 import Defaults
 
+nonisolated enum PreviewAnimation: String, CaseIterable, Identifiable, CustomStringConvertible, Defaults.Serializable {
+  case slide
+  case fade
+
+  var id: Self { self }
+
+  var description: String {
+    switch self {
+    case .slide:
+      return NSLocalizedString("PreviewAnimationSlide", tableName: "AppearanceSettings", comment: "")
+    case .fade:
+      return NSLocalizedString("PreviewAnimationFade", tableName: "AppearanceSettings", comment: "")
+    }
+  }
+}
+
 nonisolated struct StorageType: Sendable {
   static let files = StorageType(types: [.fileURL])
   static let images = StorageType(types: [.png, .tiff, .jpeg, .heic])
@@ -53,12 +69,16 @@ nonisolated extension Defaults.Keys {
   static let migrations = Key<[String: Bool]>("migrations", default: [:], suite: preferencesSuite)
   static let numberOfUsages = Key<Int>("numberOfUsages", default: 0, suite: preferencesSuite)
   static let pasteByDefault = Key<Bool>("pasteByDefault", default: false, suite: preferencesSuite)
+  static let doubleClickToPaste = Key<Bool>("doubleClickToPaste", default: false, suite: preferencesSuite)
   static let pinOrder = Key<PinOrder>("pinOrder", default: PinOrder(), suite: preferencesSuite)
   static let pinTo = Key<PinsPosition>("pinTo", default: .top, suite: preferencesSuite)
   static let popupPosition = Key<PopupPosition>("popupPosition", default: .cursor, suite: preferencesSuite)
   static let popupScreen = Key<Int>("popupScreen", default: 0, suite: preferencesSuite)
   static let openPreviewAutomatically = Key<Bool>("openPreviewAutomatically", default: true, suite: preferencesSuite)
   static let previewDelay = Key<Int>("previewDelay", default: 1500, suite: preferencesSuite)
+  static let previewAnimation = Key<PreviewAnimation>(
+    "previewAnimation", default: .slide, suite: preferencesSuite
+  )
   static let removeFormattingByDefault = Key<Bool>("removeFormattingByDefault", default: false, suite: preferencesSuite)
   static let searchMode = Key<Search.Mode>("searchMode", default: .exact, suite: preferencesSuite)
   static let showFooter = Key<Bool>("showFooter", default: true, suite: preferencesSuite)

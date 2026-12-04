@@ -136,6 +136,16 @@ where Content: View, Slideout: View {
         horizontal: isAnimating || isContentResizing,
         vertical: false
       )
+      // Fade mode animates only opacity, which is composited by Core Animation
+      // and avoids a per-frame window resize. Slide mode stays fully opaque.
+      // Keep this inside `.transaction` so its animation is not cleared.
+      .opacity(controller.usesFadeAnimation ? controller.previewOpacity : 1)
+      .animation(
+        controller.usesFadeAnimation
+          ? .easeInOut(duration: SlideoutController.animationDuration)
+          : nil,
+        value: controller.previewOpacity
+      )
       .transaction { transaction in
         transaction.animation = nil
       }

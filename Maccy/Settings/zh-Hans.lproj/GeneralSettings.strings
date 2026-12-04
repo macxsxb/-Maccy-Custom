@@ -21,3 +21,5 @@
 "Mixed" = "混合";
 "RemoveTrackingParameters" = "移除 URL 中的追踪参数";
 "NotificationsAndSounds" = "通知和声音 􀱁";
+"DoubleClickToPaste" = "双击粘贴";
+"DoubleClickToPasteTooltip" = "开启后，单击只复制并保持弹窗打开；双击可直接粘贴到光标处。";

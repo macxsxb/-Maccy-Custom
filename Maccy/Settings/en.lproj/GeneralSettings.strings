@@ -20,3 +20,5 @@
 "Regex" = "Regular expressions";
 "Mixed" = "Mixed";
 "NotificationsAndSounds" = "Notifications and sounds 􀱁";
+"DoubleClickToPaste" = "Double-click to paste";
+"DoubleClickToPasteTooltip" = "When enabled, a single click only copies and keeps the popup open, while a double-click copies and pastes directly at the cursor.";

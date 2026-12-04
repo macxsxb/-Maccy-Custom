@@ -65,7 +65,7 @@ enum ResizingMode {
 @Observable
 class SlideoutController {
   let logger = Logger(label: "org.p0deje.Maccy")
-  private static let animationDuration = 0.25
+  static let animationDuration = 0.25
 
   let onContentResize: (CGFloat) -> Void
   let onSlideoutResize: (CGFloat) -> Void
@@ -97,6 +97,12 @@ class SlideoutController {
   var placement: SlideoutPlacement = .right
   var state: SlideoutState = .closed
   var resizingMode: ResizingMode = .none
+
+  // The preview starts hidden. Only the fade animation changes this value;
+  // in slide mode the view is kept fully opaque.
+  var previewOpacity: Double = 0
+  var usesFadeAnimation: Bool { Defaults[.previewAnimation] == .fade }
+  private var fadeToken: UInt = 0
 
   var nswindow: NSWindow? {
     return AppState.shared.appDelegate?.panel
@@ -159,6 +165,15 @@ class SlideoutController {
     }
 
     cancelAutoOpen()
+
+    if usesFadeAnimation {
+      togglePreviewWithFade()
+    } else {
+      togglePreviewWithSlide()
+    }
+  }
+
+  private func togglePreviewWithSlide() {
     withAnimation(.easeInOut(duration: Self.animationDuration), completionCriteria: .removed) {
       if let window = nswindow {
         togglePreviewStateWithAnimation(windowFrame: window.frame)
@@ -197,6 +212,69 @@ class SlideoutController {
         }
       }
     } completion: {
+    }
+  }
+
+  // Fade mode avoids animating the window frame, which is the source of the
+  // resizing stutter. The window jumps to its final frame in one step and the
+  // preview content fades in/out through SwiftUI opacity instead.
+  private func togglePreviewWithFade() {
+    guard let window = nswindow else { return }
+
+    fadeToken += 1
+    let token = fadeToken
+    let opening = !state.isOpen
+
+    // Set the starting opacity before the view is inserted, so the change is
+    // never animated in the wrong direction.
+    if opening {
+      previewOpacity = 0
+    }
+
+    togglePreviewStateWithAnimation(windowFrame: window.frame)
+    let expectedState = state
+
+    var newSize = window.frame.size
+    newSize.width = contentWidth
+    newSize = computeSizeWithPreview(newSize, state: expectedState)
+    if expectedState.isOpen {
+      placement = computePlacement(window: window, for: newSize)
+    }
+
+    var newOrigin = windowAnimationOrigin ?? window.frame.origin
+    newOrigin.y += (window.frame.height - newSize.height)
+    if placement == .left {
+      if windowAnimationOriginBaseState == .closed && expectedState.isOpen {
+        newOrigin.x -= slideoutWidth
+      } else if windowAnimationOriginBaseState == .open && !expectedState.isOpen {
+        newOrigin.x += slideoutWidth
+      }
+    }
+    let targetFrame = NSRect(origin: newOrigin, size: newSize)
+
+    if !opening {
+      previewOpacity = 0
+    }
+
+    NSAnimationContext.runAnimationGroup { context in
+      // Opening expands the window in one step; only the content fades in.
+      // Closing collapses it while the content fades out.
+      context.duration = opening ? 0.01 : Self.animationDuration
+      context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+      context.completionHandler = {
+        guard self.fadeToken == token else { return }
+        if opening {
+          self.previewOpacity = 1
+        }
+        self.completeFade(expectedState: expectedState)
+      }
+      window.animator().setFrame(targetFrame, display: true)
+    }
+  }
+
+  private func completeFade(expectedState: SlideoutState) {
+    if state == expectedState {
+      state = expectedState.animationDone()
     }
   }
 

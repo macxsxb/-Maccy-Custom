@@ -71,7 +71,7 @@ private final class PreviewHostingView<Content: View>: NSHostingView<Content> {
     let panel = AppState.shared.appDelegate?.panel
     let hostFrame = frame
     let winFrame = panel?.frame ?? .zero
-    let hitView = panel?.contentView?.hitTest(event.locationInWindow, with: nil)
+    let hitView = panel?.contentView?.hitTest(event.locationInWindow)
     PreviewToolbarDebug.log(
       "HIT preview host mouseDown local=\(String(format: "%.0f", Double(p.x))),\(String(format: "%.0f", Double(p.y))) host=\(String(format: "%.0f", Double(hostFrame.origin.x))),\(String(format: "%.0f", Double(hostFrame.origin.y))),\(String(format: "%.0f", Double(hostFrame.width))),\(String(format: "%.0f", Double(hostFrame.height))) win=\(String(format: "%.0f", Double(winFrame.origin.x))),\(String(format: "%.0f", Double(winFrame.origin.y))),\(String(format: "%.0f", Double(winFrame.width))) state=\(AppState.shared.preview.state) movable=\(panel?.isMovableByWindowBackground ?? false) key=\(panel?.isKeyWindow ?? false) appActive=\(NSApp.isActive) hit=\(hitView?.className() ?? "nil")"
     )

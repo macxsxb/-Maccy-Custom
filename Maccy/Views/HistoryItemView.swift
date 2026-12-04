@@ -31,18 +31,28 @@ struct HistoryItemView: View {
   }
 
   private func performSelect() {
-    // In double-click mode a single click only selects and copies, keeping the
-    // popup open so the preview shows. The second click pastes at the cursor.
-    // The double click itself is handled by Popup's AppKit event monitor.
+    // In double-click mode a single click only toggles the preview of the
+    // selected row — it never copies. Clicking a different row previews it;
+    // clicking the same row again collapses the preview. The quick double
+    // click is detected separately by Popup's AppKit event monitor and pastes.
     if Defaults[.doubleClickToPaste] {
       if NSEvent.modifierFlags.contains(.command) && appState.multiSelectionEnabled {
         appState.navigator.addToSelection(item: item)
       } else {
+        let preview = appState.preview
+        let wasPreviewingThisItem = preview.state.isOpen &&
+          appState.navigator.leadHistoryItem?.id == item.id
+
         appState.navigator.select(item: item)
-        // Explicitly reveal the preview on single click. Auto-open can be
-        // suppressed (manual toggle, already-open guard), so don't rely on it.
-        appState.preview.openPreviewIfNeeded()
-        Clipboard.shared.copy(item.item, removeFormatting: Defaults[.removeFormattingByDefault])
+
+        if wasPreviewingThisItem {
+          // Same row clicked again: collapse the preview.
+          preview.togglePreview(trigger: .manual)
+        } else {
+          // New row (or preview closed): reveal it. Auto-open can be
+          // suppressed, so don't rely on the implicit preview chain.
+          preview.openPreviewIfNeeded()
+        }
       }
       return
     }

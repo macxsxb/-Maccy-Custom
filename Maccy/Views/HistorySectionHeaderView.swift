@@ -8,12 +8,15 @@ struct HistorySectionHeaderView: View {
   var body: some View {
     HStack {
       Text(verbatim: title)
-        .font(.caption2)
-        .foregroundStyle(.secondary)
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(.primary)
       Spacer(minLength: 0)
     }
-    .padding(.horizontal, 5)
-    .padding(.top, 2)
+    // Line the label up with the text inside the record borders instead of
+    // hugging the popup edge.
+    .padding(.horizontal, 11)
+    .padding(.top, 7)
+    .padding(.bottom, 1)
     .allowsHitTesting(false)
     .accessibilityHidden(true)
   }

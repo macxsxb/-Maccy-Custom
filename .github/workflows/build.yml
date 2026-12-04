@@ -10,7 +10,7 @@ permissions:
 
 env:
   # Maccy 2.8.0 and its SwiftPM dependencies require Swift 6.2. The arm64
-  # macOS 15 runner image ships Xcode 26.3 at this exact path.
+  # macOS 26 runner image ships Xcode 26.3 at this exact path.
   DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
   SCHEME: Maccy
   CONFIGURATION: Release
@@ -21,7 +21,11 @@ env:
 jobs:
   build:
     name: Release (arm64, ad-hoc signed)
-    runs-on: macos-15
+    # Xcode 26.3's actool crashes on macOS 15 runners due to a dyld symbol
+    # mismatch between its bundled AVFCore and the host CoreMedia/MediaToolbox.
+    # Xcode 26.3 on the macOS 26 arm64 runner is the matching toolchain.
+    # Deployment target stays macOS 14.0, so the app still runs on macOS 15.
+    runs-on: macos-26
     timeout-minutes: 45
 
     steps:

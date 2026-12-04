@@ -318,6 +318,16 @@ class SlideoutController {
     resizingMode = .none
   }
 
+  /// Single-click preview: open the slideout for the current selection,
+  /// independent of the auto-preview settings/suppression. No-op if already
+  /// open, so it never acts as a toggle.
+  func openPreviewIfNeeded() {
+    guard !state.isOpen else { return }
+    let navigator = AppState.shared.navigator
+    guard navigator.leadHistoryItem != nil || navigator.pasteStackSelected else { return }
+    togglePreview(trigger: .autoOpen)
+  }
+
   func startAutoOpen() {
     cancelAutoOpen()
 

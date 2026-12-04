@@ -39,6 +39,9 @@ struct HistoryItemView: View {
         appState.navigator.addToSelection(item: item)
       } else {
         appState.navigator.select(item: item)
+        // Explicitly reveal the preview on single click. Auto-open can be
+        // suppressed (manual toggle, already-open guard), so don't rely on it.
+        appState.preview.openPreviewIfNeeded()
         Clipboard.shared.copy(item.item, removeFormatting: Defaults[.removeFormattingByDefault])
       }
       return

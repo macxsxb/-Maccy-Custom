@@ -17,7 +17,12 @@ private final class PreviewHostingView<Content: View>: NSHostingView<Content> {
     }
     let area = NSTrackingArea(
       rect: bounds,
-      options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+      // mouseMoved is essential: if the drawer expands while the pointer is
+      // already sitting over a toolbar button, mouseEntered is never delivered
+      // and the panel would keep isMovableByWindowBackground = true, turning
+      // the first click into a window drag. mouseMoved re-syncs the flag while
+      // the pointer rests anywhere inside the preview.
+      options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
       owner: self,
       userInfo: nil
     )
@@ -35,7 +40,20 @@ private final class PreviewHostingView<Content: View>: NSHostingView<Content> {
     super.mouseExited(with: event)
   }
 
+  override func mouseMoved(with event: NSEvent) {
+    // Keep the drag flag correct even when the pointer was already inside the
+    // drawer before it opened (no mouseEntered in that case).
+    if let panel = AppState.shared.appDelegate?.panel, panel.isMovableByWindowBackground {
+      panel.isMovableByWindowBackground = false
+    }
+    super.mouseMoved(with: event)
+  }
+
   override func mouseDown(with event: NSEvent) {
+    // Last-resort guarantee: never let AppKit interpret a toolbar click as a
+    // window drag. Set the flag synchronously before the hit-test proceeds.
+    AppState.shared.appDelegate?.panel.isMovableByWindowBackground = false
+
     // Confirm the click actually reaches the preview's AppKit host. This is the
     // first link in the hit-test -> callback -> data -> UI debug chain.
     let p = convert(event.locationInWindow, from: nil)
@@ -43,7 +61,7 @@ private final class PreviewHostingView<Content: View>: NSHostingView<Content> {
     let hostFrame = frame
     let winFrame = panel?.frame ?? .zero
     PreviewToolbarDebug.log(
-      "HIT preview host mouseDown local=\(String(format: "%.0f", Double(p.x))),\(String(format: "%.0f", Double(p.y))) host=\(String(format: "%.0f", Double(hostFrame.origin.x))),\(String(format: "%.0f", Double(hostFrame.origin.y))),\(String(format: "%.0f", Double(hostFrame.width))),\(String(format: "%.0f", Double(hostFrame.height))) win=\(String(format: "%.0f", Double(winFrame.origin.x))),\(String(format: "%.0f", Double(winFrame.origin.y))),\(String(format: "%.0f", Double(winFrame.width))) state=\(AppState.shared.preview.state)"
+      "HIT preview host mouseDown local=\(String(format: "%.0f", Double(p.x))),\(String(format: "%.0f", Double(p.y))) host=\(String(format: "%.0f", Double(hostFrame.origin.x))),\(String(format: "%.0f", Double(hostFrame.origin.y))),\(String(format: "%.0f", Double(hostFrame.width))),\(String(format: "%.0f", Double(hostFrame.height))) win=\(String(format: "%.0f", Double(winFrame.origin.x))),\(String(format: "%.0f", Double(winFrame.origin.y))),\(String(format: "%.0f", Double(winFrame.width))) state=\(AppState.shared.preview.state) movable=\(panel?.isMovableByWindowBackground ?? false)"
     )
     super.mouseDown(with: event)
   }

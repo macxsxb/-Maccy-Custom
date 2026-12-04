@@ -74,7 +74,11 @@ struct ToolbarButton<Label: View>: View {
     }
     .buttonStyle(.plain)
     .frame(height: 23)
-    .excludeFromWindowMovableByBackground()
+    // Do NOT toggle isMovableByWindowBackground from SwiftUI .onHover here.
+    // The preview's AppKit tracking area (PreviewHostingView) is the single
+    // authority: a SwiftUI onHover(false) on this small button could re-enable
+    // window dragging while the pointer still sits over the toolbar, swallowing
+    // the click. mouseDown in PreviewHostingView also forces the flag off.
     .simultaneousGesture(
       TapGesture().onEnded {
         PreviewToolbarDebug.log("BUTTON tap gesture ended")

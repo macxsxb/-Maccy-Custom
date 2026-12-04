@@ -20,3 +20,6 @@
 "Regex" = "정규식";
 "Mixed" = "혼합";
 "NotificationsAndSounds" = "알림 및 소리 􀱁";
+
+"DoubleClickToPaste" = "Double-click to paste";
+"DoubleClickToPasteTooltip" = "When enabled, a single click selects and previews an item while keeping the popup open; a double-click pastes it directly at the cursor.";

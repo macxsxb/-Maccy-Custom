@@ -21,3 +21,6 @@
 "ShowPreview" = "Pré-visualizar:";
 "ShowPreviewTooltip" = "Mostrar pré-visualização com informação adicional.\nPadrão: ⌃Space.";
 "Behavior" = "Comportamento:";
+
+"DoubleClickToPaste" = "Double-click to paste";
+"DoubleClickToPasteTooltip" = "When enabled, a single click selects and previews an item while keeping the popup open; a double-click pastes it directly at the cursor.";

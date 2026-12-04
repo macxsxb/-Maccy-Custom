@@ -31,6 +31,19 @@ struct HistoryItemView: View {
   }
 
   private func performSelect() {
+    // In double-click mode a single click only selects and copies, keeping the
+    // popup open so the preview shows. The second click pastes at the cursor.
+    // The double click itself is handled by Popup's AppKit event monitor.
+    if Defaults[.doubleClickToPaste] {
+      if NSEvent.modifierFlags.contains(.command) && appState.multiSelectionEnabled {
+        appState.navigator.addToSelection(item: item)
+      } else {
+        appState.navigator.select(item: item)
+        Clipboard.shared.copy(item.item, removeFormatting: Defaults[.removeFormattingByDefault])
+      }
+      return
+    }
+
     if NSEvent.modifierFlags.contains(.command) && appState.multiSelectionEnabled {
       appState.navigator.addToSelection(item: item)
     } else {

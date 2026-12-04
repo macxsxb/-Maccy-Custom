@@ -96,6 +96,12 @@ struct GeneralSettingsPane: View {
         .onChange(refreshModifiers)
         .fixedSize()
 
+        Defaults.Toggle(key: .doubleClickToPaste) {
+          Text("DoubleClickToPaste", tableName: "GeneralSettings")
+        }
+        .help(Text("DoubleClickToPasteTooltip", tableName: "GeneralSettings"))
+        .fixedSize()
+
         Text(String(
           format: NSLocalizedString("Modifiers", tableName: "GeneralSettings", comment: ""),
           copyModifier, pasteModifier, pasteWithoutFormatting

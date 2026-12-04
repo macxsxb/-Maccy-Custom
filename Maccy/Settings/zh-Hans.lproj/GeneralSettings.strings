@@ -13,6 +13,8 @@
 "Behavior" = "行为:";
 "PasteAutomatically" = "自动粘贴";
 "PasteWithoutFormatting" = "纯文本粘贴";
+"DoubleClickToPaste" = "双击直接粘贴";
+"DoubleClickToPasteTooltip" = "开启后，单击选中条目并保持窗口打开以显示预览；双击可直接粘贴到光标处，无需再按 Command+V。";
 "Modifiers" = "自定义选择项目时的行为:\n• 按住 %@ 选择项目以复制。\n• 按住 %@ 选择项目以复制并粘贴。\n• 按住 %@ 选择项目以复制并匹配格式粘贴。";
 "Search" = "搜索：";
 "Exact" = "精确";

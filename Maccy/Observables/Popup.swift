@@ -1,4 +1,4 @@
-import AppKit.NSRunningApplication
+import AppKit
 import Defaults
 import KeyboardShortcuts
 import Observation
@@ -50,6 +50,8 @@ class Popup {
   }
 
   private var eventsMonitor: Any?
+  private var lastClickTime: TimeInterval = 0
+  private var lastClickLocation: NSPoint = .zero
 
   private var state: PopupState = .toggle
 
@@ -66,7 +68,7 @@ class Popup {
     guard eventsMonitor == nil else { return }
 
     self.eventsMonitor = NSEvent.addLocalMonitorForEvents(
-      matching: [.flagsChanged, .keyDown],
+      matching: [.flagsChanged, .keyDown, .leftMouseUp],
       handler: handleEvent
     )
   }
@@ -87,6 +89,7 @@ class Popup {
   }
 
   func close() {
+    lastClickTime = 0
     AppState.shared.appDelegate?.panel.close()  // close() calls reset
   }
 
@@ -141,9 +144,54 @@ class Popup {
       return handleKeyDown(event)
     case .flagsChanged:
       return handleFlagsChanged(event)
+    case .leftMouseUp:
+      return handleMouseUp(event)
     default:
       return event
     }
+  }
+
+  /// Double-click paste is detected here instead of with a SwiftUI TapGesture.
+  /// A single click changes the list selection, which recreates the SwiftUI
+  /// gesture recognizer and prevents the second tap from being recognized as
+  /// a double tap. An AppKit event monitor is installed once and is stable.
+  private func handleMouseUp(_ event: NSEvent) -> NSEvent? {
+    guard Defaults[.doubleClickToPaste],
+          let panel = AppState.shared.appDelegate?.panel,
+          panel.isPresented,
+          event.window === panel else {
+      return event
+    }
+
+    // Let text fields keep their native double-click (word selection).
+    let responder = panel.firstResponder
+    if responder is NSTextView || responder is NSTextField {
+      lastClickTime = 0
+      return event
+    }
+
+    let now = event.timestamp
+    let location = event.locationInWindow
+    let isDoubleClick = now - lastClickTime <= 0.4 &&
+      abs(location.x - lastClickLocation.x) <= 6 &&
+      abs(location.y - lastClickLocation.y) <= 6
+    lastClickTime = now
+    lastClickLocation = location
+
+    guard isDoubleClick else { return event }
+
+    // The first click already selected and copied the record, so paste it.
+    Task { @MainActor in
+      let state = AppState.shared
+      guard let item = state.navigator.leadHistoryItem else { return }
+      state.popup.close()
+      Clipboard.shared.copy(item.item, removeFormatting: Defaults[.removeFormattingByDefault])
+      Clipboard.shared.paste()
+      state.history.searchQuery = ""
+    }
+
+    // Consume the second mouse-up so it doesn't issue a redundant copy.
+    return nil
   }
 
   private func handleKeyDown(_ event: NSEvent) -> NSEvent? {

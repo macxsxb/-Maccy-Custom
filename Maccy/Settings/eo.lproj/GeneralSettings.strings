@@ -21,3 +21,6 @@
 "Fuzzy" = "Proksimuma";
 "Mixed" = "Miksita";
 "NotificationsAndSounds" = "Sciigoj kaj sonoj 􀱁";
+
+"DoubleClickToPaste" = "Double-click to paste";
+"DoubleClickToPasteTooltip" = "When enabled, a single click selects and previews an item while keeping the popup open; a double-click pastes it directly at the cursor.";

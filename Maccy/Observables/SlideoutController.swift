@@ -171,36 +171,31 @@ class SlideoutController {
     return newSize
   }
 
-  /// How much the main panel must be moved right, and how wide the preview can
-  /// be, so the whole combo fits the current screen before the animation starts.
-  private func fittedGeometry(window: NSWindow) -> (shift: CGFloat, width: CGFloat) {
+  /// How wide the preview can be without moving the main panel.
+  ///
+  /// The main panel's right edge is the anchor and never moves on toggle: the
+  /// drawer only grows to the left. Moving the whole window here made a single
+  /// click visibly shift the panel, which is exactly what must not happen.
+  /// When the left side is tight we simply narrow the preview (it scrolls
+  /// internally) instead of pushing the main panel around.
+  private func fittedPreviewWidth(window: NSWindow) -> CGFloat {
     let screenFrame = window.screen?.visibleFrame
       ?? NSScreen.forPopup?.visibleFrame
       ?? NSScreen.main?.visibleFrame
       ?? NSRect(x: 0, y: 0, width: 4096, height: 2048)
 
-    let rightEdge = window.frame.maxX
-    let mainPanelLeft = rightEdge - contentWidth
+    let mainPanelLeft = window.frame.maxX - contentWidth
     let roomLeft = max(0, mainPanelLeft - screenFrame.minX)
-    // Keep the gap reserved before deciding how much width is left for the
-    // preview, otherwise a very narrow screen would still overflow by gap.
-    let roomForPreview = roomLeft - Self.previewGap
+    // Reserve the gap first so even a narrow screen cannot overflow by it.
+    let roomForPreview = max(0, roomLeft - Self.previewGap)
 
     let preferred = slideoutWidth
-    var shift: CGFloat = 0
-    if roomForPreview < preferred {
-      // Moving the main panel right is done once, before the drawer animation.
-      let roomOnRight = max(0, screenFrame.maxX - rightEdge)
-      shift = min(preferred - roomForPreview, roomOnRight)
-    }
-
-    let available = roomForPreview + shift
-    // Never let the drawer push the combo past the screen edge. On an unusually
-    // narrow screen the preview simply becomes very small and scrolls inside.
-    let width: CGFloat = available >= Self.minimumEffectivePreviewWidth
-      ? min(preferred, available)
-      : max(0, available)
-    return (shift, width.rounded())
+    // Never let the drawer push past the screen edge. On an unusually narrow
+    // screen the preview becomes very small and scrolls inside.
+    let width: CGFloat = roomForPreview >= Self.minimumEffectivePreviewWidth
+      ? min(preferred, roomForPreview)
+      : roomForPreview
+    return width.rounded()
   }
 
   /// Called when the divider is dragged: the window must follow the new widths
@@ -247,16 +242,10 @@ class SlideoutController {
     animationToken += 1
     let token = animationToken
 
-    let geometry = fittedGeometry(window: window)
-    effectivePreviewWidth = geometry.width
-
-    // Reposition the whole combo first when the screen's left edge is tight.
-    // This is a single layout step, not part of the timed drawer motion.
-    if opening, geometry.shift > 0 {
-      var frame = window.frame
-      frame.origin.x += geometry.shift
-      window.setFrame(frame, display: true)
-    }
+    // Size the drawer to the space actually available on the left, but keep
+    // the main panel's right edge pinned. No window move: a single click must
+    // never shift the panel, only extend the drawer to its left.
+    effectivePreviewWidth = fittedPreviewWidth(window: window)
 
     let rightEdge = window.frame.maxX
     let totalWidth = opening

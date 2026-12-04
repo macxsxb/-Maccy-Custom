@@ -124,8 +124,17 @@ where Content: View, Slideout: View {
 
       SlideoutHost(controller: controller, content: slideout())
       .environment(\.layoutDirection, .leftToRight)
-      .frame(width: controller.effectivePreviewWidth.rounded(), alignment: .leading)
-      .fixedSize(horizontal: true, vertical: false)
+      // A hard frame (no .fixedSize) is essential. NSHostingView's intrinsic
+      // content size can be much larger than the drawer (large images/long
+      // text); .fixedSize made the view lay out at that intrinsic width while
+      // the outer .clipped() only clipped drawing, not hit-testing. The
+      // toolbar's visible position then differed from its click target, so
+      // pin/edit/delete appeared dead. Constrain the host to the exact drawer
+      // width instead, matching the original implementation's maxWidth rule.
+      .frame(
+        width: controller.effectivePreviewWidth.rounded(),
+        alignment: .leading
+      )
       .clipped()
       // Match the original rule: only a fully closed drawer is inert. A
       // cancelled or in-flight animation must not disable the toolbar.

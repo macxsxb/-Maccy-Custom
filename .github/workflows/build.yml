@@ -57,6 +57,21 @@ jobs:
             PROVISIONING_PROFILE_SPECIFIER= \
             build
 
+      # Xcode leaves Sparkle's nested bundles (framework, XPC services,
+      # Updater.app) with their upstream identity. With an ad-hoc-signed main
+      # executable this makes dyld reject the framework at launch ("different
+      # Team IDs"). Re-sign every nested bundle ad-hoc, deepest first.
+      - name: Re-sign embedded bundles ad-hoc
+        run: |
+          APP="$RUNNER_TEMP/DerivedData/Build/Products/Release/Maccy.app"
+          test -d "$APP"
+          find "$APP" -depth \( -name '*.framework' -o -name '*.xpc' \
+            -o -name '*.app' -o -name '*.dylib' \) -print0 2>/dev/null \
+            | while IFS= read -r -d '' item; do
+                codesign --force --sign - --timestamp=none "$item" 2>/dev/null || true
+              done
+          codesign --force --sign - --timestamp=none "$APP"
+
       - name: Verify signature
         run: |
           APP="$RUNNER_TEMP/DerivedData/Build/Products/Release/Maccy.app"

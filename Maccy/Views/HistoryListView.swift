@@ -12,12 +12,40 @@ struct HistoryListView: View {
   @Default(.pinTo) private var pinTo
   @Default(.previewDelay) private var previewDelay
   @Default(.showFooter) private var showFooter
+  @Default(.sortBy) private var sortBy
 
   private var pinnedItems: [HistoryItemDecorator] {
     appState.history.pinnedItems
   }
   private var unpinnedItems: [HistoryItemDecorator] {
     appState.history.unpinnedItems
+  }
+
+  // Date headers only make sense when the list is in date order and we are not
+  // showing search results, which are ordered by relevance.
+  private var dateGroupsEnabled: Bool {
+    searchQuery.isEmpty && sortBy != .numberOfCopies
+  }
+
+  private var groupedUnpinnedItems: [HistoryDateGroup: [HistoryItemDecorator]] {
+    guard dateGroupsEnabled else { return [:] }
+
+    var groups: [HistoryDateGroup: [HistoryItemDecorator]] = [:]
+    for item in unpinnedItems {
+      let date: Date?
+      switch sortBy {
+      case .lastCopiedAt:
+        date = item.item.lastCopiedAt
+      case .firstCopiedAt:
+        date = item.item.firstCopiedAt
+      case .numberOfCopies:
+        date = nil
+      }
+      guard let date else { continue }
+      let group = HistoryDateGroup.group(for: date)
+      groups[group, default: []].append(item)
+    }
+    return groups
   }
   private var showPinsSeparator: Bool {
     pinsVisible && !unpinnedItems.isEmpty
@@ -100,8 +128,25 @@ struct HistoryListView: View {
 
     ScrollView {
       ScrollViewReader { proxy in
-        MultipleSelectionListView(items: unpinnedItems) { previous, item, next, index in
-          HistoryItemView(item: item, previous: previous, next: next, index: index)
+        Group {
+          if dateGroupsEnabled {
+            LazyVStack(spacing: Popup.recordSpacing) {
+              ForEach(HistoryDateGroup.allCases) { group in
+                if let items = groupedUnpinnedItems[group], !items.isEmpty {
+                  HistorySectionHeaderView(
+                    titleKey: LocalizedStringKey(group.titleKey)
+                  )
+                  MultipleSelectionListView(items: items) { previous, item, next, index in
+                    HistoryItemView(item: item, previous: previous, next: next, index: index)
+                  }
+                }
+              }
+            }
+          } else {
+            MultipleSelectionListView(items: unpinnedItems) { previous, item, next, index in
+              HistoryItemView(item: item, previous: previous, next: next, index: index)
+            }
+          }
         }
         .padding(.top, scrollTopPadding)
         .padding(.bottom, scrollBottomPadding)

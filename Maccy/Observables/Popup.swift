@@ -58,6 +58,8 @@ class Popup {
   }
 
   private var eventsMonitor: Any?
+  private var lastClickTime: TimeInterval = 0
+  private var lastClickLocation: NSPoint = .zero
 
   private var state: PopupState = .toggle
 
@@ -95,6 +97,7 @@ class Popup {
   }
 
   func close() {
+    lastClickTime = 0
     AppState.shared.appDelegate?.panel.close()  // close() calls reset
   }
 
@@ -162,7 +165,6 @@ class Popup {
   /// a double tap. An AppKit event monitor is installed once and is stable.
   private func handleMouseUp(_ event: NSEvent) -> NSEvent? {
     guard Defaults[.doubleClickToPaste],
-          event.clickState == 2,
           let panel = AppState.shared.appDelegate?.panel,
           panel.isPresented,
           event.window === panel else {
@@ -172,8 +174,19 @@ class Popup {
     // Let text fields keep their native double-click (word selection).
     let responder = panel.firstResponder
     if responder is NSTextView || responder is NSTextField {
+      lastClickTime = 0
       return event
     }
+
+    let now = event.timestamp
+    let location = event.locationInWindow
+    let isDoubleClick = now - lastClickTime <= 0.4 &&
+      abs(location.x - lastClickLocation.x) <= 6 &&
+      abs(location.y - lastClickLocation.y) <= 6
+    lastClickTime = now
+    lastClickLocation = location
+
+    guard isDoubleClick else { return event }
 
     // The first click already selected the record, so paste that record.
     Task { @MainActor in

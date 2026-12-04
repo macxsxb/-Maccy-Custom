@@ -2,10 +2,9 @@ import Defaults
 import SwiftUI
 
 // Fade-in stays linear so the panel appears immediately and evenly. Fade-out
-// is longer and eases out: alpha approaches zero gently instead of snapping
-// to zero on the last frame.
+// is short and eases out: the panel closes promptly without a visible tail.
 private let popupFadeInDuration: TimeInterval = 0.2
-private let popupFadeOutDuration: TimeInterval = 0.28
+private let popupFadeOutDuration: TimeInterval = 0.18
 
 // An NSPanel subclass that implements floating panel traits.
 // https://stackoverflow.com/questions/46023769/how-to-show-a-window-without-stealing-focus-on-macos

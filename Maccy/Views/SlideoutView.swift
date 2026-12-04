@@ -40,6 +40,9 @@ private struct SlideoutAlphaHost<Hosted: View>: NSViewRepresentable {
 
   final class Coordinator {
     var appliedAlpha: CGFloat = -1
+    // Explicit (empty) deinit works around the Swift 6.2/6.3 -O optimizer
+    // crash (EarlyPerfInliner) on synthesized deinit of this class.
+    deinit {}
   }
 
   func makeNSView(context: Context) -> NSHostingView<Hosted> {

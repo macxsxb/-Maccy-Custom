@@ -1,6 +1,45 @@
 import AppKit
 import SwiftUI
 
+/// A hosting view for the preview that keeps window-background dragging out of
+/// the drawer while the pointer is over it. The panel uses
+/// `isMovableByWindowBackground = true`; if that stays enabled, AppKit treats a
+/// click on the toolbar as a window drag and the button never receives it.
+/// SwiftUI's `.onHover` workaround is not reliable inside a nested hosting
+/// view, so AppKit tracking areas are used here as a deterministic fallback.
+private final class PreviewHostingView<Content: View>: NSHostingView<Content> {
+  private var hoverArea: NSTrackingArea?
+
+  override func updateTrackingAreas() {
+    super.updateTrackingAreas()
+    if let hoverArea {
+      removeTrackingArea(hoverArea)
+    }
+    let area = NSTrackingArea(
+      rect: bounds,
+      options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+      owner: self,
+      userInfo: nil
+    )
+    addTrackingArea(area)
+    hoverArea = area
+  }
+
+  override func mouseEntered(with event: NSEvent) {
+    AppState.shared.appDelegate?.panel.isMovableByWindowBackground = false
+    super.mouseEntered(with: event)
+  }
+
+  override func mouseExited(with event: NSEvent) {
+    AppState.shared.appDelegate?.panel.isMovableByWindowBackground = true
+    super.mouseExited(with: event)
+  }
+
+  // Explicit (empty) deinit works around the Swift 6.2/6.3 -O optimizer
+  // crash on synthesized deinit of NSView subclasses.
+  deinit {}
+}
+
 /// Keeps a stable AppKit host for the preview so the fade preference (when
 /// enabled) can be animated in the same NSAnimationContext as the drawer
 /// frame. No alpha animation happens here; it is driven by the controller.
@@ -22,15 +61,15 @@ private struct SlideoutHost<Hosted: View>: NSViewRepresentable {
     )
   }
 
-  func makeNSView(context: Context) -> NSHostingView<AnyView> {
-    let view = NSHostingView(rootView: hostedView(context))
+  func makeNSView(context: Context) -> PreviewHostingView<AnyView> {
+    let view = PreviewHostingView(rootView: hostedView(context))
     view.wantsLayer = true
     view.alphaValue = 1
     controller.slideoutContainerView = view
     return view
   }
 
-  func updateNSView(_ nsView: NSHostingView<AnyView>, context: Context) {
+  func updateNSView(_ nsView: PreviewHostingView<AnyView>, context: Context) {
     nsView.rootView = hostedView(context)
     if !controller.state.isAnimating {
       nsView.alphaValue = 1
@@ -38,7 +77,7 @@ private struct SlideoutHost<Hosted: View>: NSViewRepresentable {
   }
 
   static func dismantleNSView(
-    _ nsView: NSHostingView<AnyView>,
+    _ nsView: PreviewHostingView<AnyView>,
     coordinator: SlideoutController
   ) {
     if coordinator.slideoutContainerView === nsView {
@@ -83,8 +122,7 @@ where Content: View, Slideout: View {
         DragGesture()
           .onChanged { value in
             guard let window = controller.nswindow else { return }
-            // In right-to-left layout the divider sits to the left of the
-            // content; dragging it left makes the preview wider.
+            // Preview sits to the left: dragging the divider left widens it.
             let maxPreview = max(
               controller.minimumSlideoutWidth,
               window.frame.width - controller.minimumContentWidth - Popup.previewGap
@@ -122,22 +160,22 @@ where Content: View, Slideout: View {
 
       resizeDivider()
 
-      SlideoutHost(controller: controller, content: slideout())
+      // Wrap the AppKit host in a SwiftUI VStack and apply frame/clipping/
+      // hit-testing to the wrapper, matching the original, verified layout.
+      // Applying .clipped() directly to an NSViewRepresentable makes SwiftUI
+      // install a clipping layer on the NSHostingView that breaks mouse
+      // hit-testing: the toolbar buttons render but never receive clicks.
+      VStack(spacing: 0) {
+        SlideoutHost(controller: controller, content: slideout())
+      }
       .environment(\.layoutDirection, .leftToRight)
-      // A hard frame (no .fixedSize) is essential. NSHostingView's intrinsic
-      // content size can be much larger than the drawer (large images/long
-      // text); .fixedSize made the view lay out at that intrinsic width while
-      // the outer .clipped() only clipped drawing, not hit-testing. The
-      // toolbar's visible position then differed from its click target, so
-      // pin/edit/delete appeared dead. Constrain the host to the exact drawer
-      // width instead, matching the original implementation's maxWidth rule.
       .frame(
         width: controller.effectivePreviewWidth.rounded(),
         alignment: .leading
       )
       .clipped()
-      // Match the original rule: only a fully closed drawer is inert. A
-      // cancelled or in-flight animation must not disable the toolbar.
+      // Only a fully closed drawer is inert. A cancelled or in-flight
+      // animation must not disable the toolbar.
       .allowsHitTesting(controller.state != .closed)
     }
     // Right-to-left HStack puts the first child (the main panel) on the right

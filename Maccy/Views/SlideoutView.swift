@@ -48,9 +48,9 @@ private struct SlideoutAlphaHost<Hosted: View>: NSViewRepresentable {
 
   func updateNSView(_ nsView: NSHostingView<Hosted>, context: Context) {
     nsView.rootView = content
-    if !context.coordinator.usesFadeAnimation {
-      nsView.alphaValue = 1
-    }
+    // Don't touch alpha here. The controller animates it with AppKit and
+    // writing a value during a SwiftUI update would cancel the in-flight fade
+    // (and could leave the preview stuck transparent).
   }
 
   static func dismantleNSView(

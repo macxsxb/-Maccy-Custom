@@ -235,15 +235,6 @@ class SlideoutController {
     let token = fadeToken
     let opening = !state.isOpen
 
-    // Start from the current alpha so a rapid close/open never flashes.
-    // Setting alphaValue directly also stops any in-flight alpha animation.
-    let container = slideoutContainerView
-    let fromAlpha = container?.alphaValue ?? 0
-    container?.alphaValue = fromAlpha
-    if opening && state == .closed {
-      container?.alphaValue = 0
-    }
-
     togglePreviewStateWithAnimation(windowFrame: window.frame)
     let expectedState = state
 
@@ -265,8 +256,8 @@ class SlideoutController {
     }
     let targetFrame = NSRect(origin: newOrigin, size: newSize)
 
-    // One-step frame change. On close the window keeps its expanded size until
-    // the fade-out finishes, so nothing is resized during the animation.
+    // One-step frame change. Only opacity animates; the frame never resizes
+    // during the fade, matching the top-tab crossfade.
     if opening {
       window.setFrame(targetFrame, display: true)
     }
@@ -277,20 +268,31 @@ class SlideoutController {
     // conformances there is not allowed under strict concurrency.
     let finalState = expectedState.animationDone()
 
-    NSAnimationContext.runAnimationGroup { context in
-      context.duration = duration
-      context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-      if let container {
-        container.animator().alphaValue = targetAlpha
-      }
-    } completionHandler: {
+    // SwiftUI only inserts SlideoutAlphaHost after state becomes .opening, so
+    // on the first open slideoutContainerView does not exist yet at this point.
+    // Defer the alpha animation one run-loop turn so the hosting view exists;
+    // otherwise its initial alpha of 0 never animates up and the preview looks
+    // empty. Starting from the current alpha keeps rapid toggles flicker-free.
+    DispatchQueue.main.async {
       let controller = AppState.shared.preview
       guard controller.fadeToken == token else { return }
-      controller.slideoutContainerView?.alphaValue = targetAlpha
-      if !opening {
-        controller.nswindow?.setFrame(targetFrame, display: true)
+      let container = controller.slideoutContainerView
+      let fromAlpha = container?.alphaValue ?? 0
+      container?.alphaValue = fromAlpha
+
+      NSAnimationContext.runAnimationGroup { context in
+        context.duration = duration
+        context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        container?.animator().alphaValue = targetAlpha
+      } completionHandler: {
+        let c = AppState.shared.preview
+        guard c.fadeToken == token else { return }
+        c.slideoutContainerView?.alphaValue = targetAlpha
+        if !opening {
+          c.nswindow?.setFrame(targetFrame, display: true)
+        }
+        c.state = finalState
       }
-      controller.state = finalState
     }
   }
 

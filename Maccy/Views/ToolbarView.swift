@@ -102,7 +102,6 @@ struct ToolbarButton<Label: View>: View {
 
 struct ToolbarView: View {
   @State private var appState = AppState.shared
-  @State private var editingItem: HistoryItemDecorator?
 
   @Namespace var unionNamespace
 
@@ -191,9 +190,12 @@ struct ToolbarView: View {
         ToolbarButton {
           let id = editableItem?.id.uuidString ?? "nil"
           PreviewToolbarDebug.log("CALLBACK edit id=\(id) enabled=\(editItemEnabled)")
-          appState.isEditingItem = true
-          editingItem = editableItem
-          PreviewToolbarDebug.log("DATA edit sheet present=\(editingItem != nil)")
+          // Store only the stable ID in the shared AppState. The sheet is hosted
+          // by FloatingPanelRootView; a local @State here would be discarded as
+          // soon as the nested preview hosting view rebuilds its rootView.
+          appState.editingItemID = editableItem?.id
+          appState.isEditingItem = appState.editingItemID != nil
+          PreviewToolbarDebug.log("DATA edit sheet present=\(appState.editingItemID != nil)")
         } label: {
           Image(systemName: "pencil.and.list.clipboard")
         }
@@ -226,15 +228,5 @@ struct ToolbarView: View {
         .accessibilityLabel(Text("toolbar_remove_paste_stack_action"))
       }
     }
-    .sheet(item: $editingItem, onDismiss: {
-      finishEditingPinnedItem()
-    }) { item in
-      ItemEditorView(for: item)
-    }
-  }
-
-  private func finishEditingPinnedItem() {
-    editingItem = nil
-    appState.isEditingItem = false
   }
 }

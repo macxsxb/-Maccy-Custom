@@ -18,6 +18,14 @@ class AppState: Sendable {
   var preview: SlideoutController
 
   var isEditingItem: Bool = false
+
+  /// Stable identity of the item being edited. Kept here (instead of as @State
+  /// inside ToolbarView) because ToolbarView lives in the nested preview
+  /// NSHostingView, whose rootView is rebuilt on every drawer refresh. A local
+  /// @State there is reset to nil immediately, so the edit sheet never shows.
+  /// UUID is Sendable, which keeps AppState's Sendable conformance intact.
+  var editingItemID: UUID?
+
   var suppressPopupAutoClose: Bool {
     return navigator.isDragAndDropInProgress || isEditingItem
   }

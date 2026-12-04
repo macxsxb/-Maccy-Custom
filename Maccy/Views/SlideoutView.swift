@@ -66,7 +66,12 @@ private struct SlideoutAlphaHost<Hosted: View>: NSViewRepresentable {
     // Start from the current value so rapid close/open transitions blend
     // smoothly instead of snapping. NSAnimationContext animates the layer's
     // alpha on the compositor thread — no SwiftUI view re-evaluation per frame.
-    let fromAlpha = nsView.layer?.presentation()?.opacity ?? nsView.alphaValue
+    let fromAlpha: CGFloat
+    if let presentation = nsView.layer?.presentation() {
+      fromAlpha = CGFloat(presentation.opacity)
+    } else {
+      fromAlpha = nsView.alphaValue
+    }
     nsView.alphaValue = fromAlpha
 
     let duration = controller.state.isOpen

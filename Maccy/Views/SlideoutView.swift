@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 private struct ConditionalWidthModifier: ViewModifier {
@@ -20,6 +21,45 @@ extension View {
     self.modifier(
       ConditionalWidthModifier(width: width, condition: condition)
     )
+  }
+}
+
+/// Hosts the slideout in a real AppKit view so its alpha can be animated by
+/// NSAnimationContext. SwiftUI's `.opacity()` would re-evaluate the view tree
+/// every frame; this is the same Core Animation path TopTab uses for its bar.
+private struct SlideoutAlphaHost<Hosted: View>: NSViewRepresentable {
+  let controller: SlideoutController
+  let content: Hosted
+
+  init(controller: SlideoutController, @ViewBuilder content: () -> Hosted) {
+    self.controller = controller
+    self.content = content()
+  }
+
+  func makeCoordinator() -> SlideoutController { controller }
+
+  func makeNSView(context: Context) -> NSHostingView<Hosted> {
+    let view = NSHostingView(rootView: content)
+    view.wantsLayer = true
+    view.alphaValue = context.coordinator.usesFadeAnimation ? 0 : 1
+    context.coordinator.slideoutContainerView = view
+    return view
+  }
+
+  func updateNSView(_ nsView: NSHostingView<Hosted>, context: Context) {
+    nsView.rootView = content
+    if !context.coordinator.usesFadeAnimation {
+      nsView.alphaValue = 1
+    }
+  }
+
+  static func dismantleNSView(
+    _ nsView: NSHostingView<Hosted>,
+    coordinator: SlideoutController
+  ) {
+    if coordinator.slideoutContainerView === nsView {
+      coordinator.slideoutContainerView = nil
+    }
   }
 }
 
@@ -112,33 +152,32 @@ where Content: View, Slideout: View {
       resizeDivider()
 
       VStack(spacing: 0) {
-        Group {
-          if controller.state != .closed {
-            slideout()
-          } else {
-            EmptyView()
+        SlideoutAlphaHost(controller: controller) {
+          Group {
+            if controller.state != .closed {
+              slideout()
+            } else {
+              EmptyView()
+            }
           }
         }
-          .frame(
-            minWidth: controller.minimumSlideoutWidth,
-            idealWidth: !isSlideoutResizing ? controller.slideoutWidth.rounded() : nil,
-            maxWidth: !isSlideoutResizing ? controller.slideoutWidth.rounded() : nil,
-            alignment: .leading
-          )
-          .conditionalWidth(
-            controller.slideoutWidth.rounded(),
-            condition: isAnimating
-          )
-          .transition(.identity)
+        .frame(
+          minWidth: controller.minimumSlideoutWidth,
+          idealWidth: !isSlideoutResizing ? controller.slideoutWidth.rounded() : nil,
+          maxWidth: !isSlideoutResizing ? controller.slideoutWidth.rounded() : nil,
+          alignment: .leading
+        )
+        .conditionalWidth(
+          controller.slideoutWidth.rounded(),
+          condition: isAnimating
+        )
+        .transition(.identity)
       }
       .environment(\.layoutDirection, .leftToRight)
       .fixedSize(
         horizontal: isAnimating || isContentResizing,
         vertical: false
       )
-      .transaction { transaction in
-        transaction.animation = nil
-      }
       .frame(
         minWidth: controller.state != .open ? 0 : nil,
         maxWidth: controller.state == .closed ? 0 : nil,

@@ -1,3 +1,4 @@
+import AppKit
 import Defaults
 import Logging
 import Observation
@@ -65,7 +66,7 @@ enum ResizingMode {
 @Observable
 class SlideoutController {
   let logger = Logger(label: "org.p0deje.Maccy")
-  private static let animationDuration = 0.25
+  static let animationDuration = 0.25
 
   let onContentResize: (CGFloat) -> Void
   let onSlideoutResize: (CGFloat) -> Void
@@ -97,6 +98,15 @@ class SlideoutController {
   var placement: SlideoutPlacement = .right
   var state: SlideoutState = .closed
   var resizingMode: ResizingMode = .none
+
+  /// The AppKit view hosting the slideout. Fade mode animates its `alphaValue`
+  /// with NSAnimationContext (Core Animation), matching TopTab's crossfade.
+  /// Animating SwiftUI `.opacity()` here re-evaluates the view tree per frame.
+  weak var slideoutContainerView: NSView?
+  // This build always uses the unified fade animation for both the main panel
+  // and the preview. No user-facing toggle is introduced in this clean build.
+  var usesFadeAnimation: Bool { true }
+  private var fadeToken: UInt = 0
 
   var nswindow: NSWindow? {
     return AppState.shared.appDelegate?.panel
@@ -159,6 +169,18 @@ class SlideoutController {
     }
 
     cancelAutoOpen()
+
+    if usesFadeAnimation {
+      togglePreviewWithFade()
+    } else {
+      togglePreviewWithSlide()
+    }
+  }
+
+  private func togglePreviewWithSlide() {
+    // Switching from fade back to slide must leave the preview fully opaque.
+    slideoutContainerView?.alphaValue = 1
+
     withAnimation(.easeInOut(duration: Self.animationDuration), completionCriteria: .removed) {
       if let window = nswindow {
         togglePreviewStateWithAnimation(windowFrame: window.frame)
@@ -197,6 +219,78 @@ class SlideoutController {
         }
       }
     } completion: {
+    }
+  }
+
+  // Same mechanism as TopTab's fade style: the window frame is fixed for the
+  // whole animation and only the NSView's alphaValue is animated by AppKit.
+  // This is composited by Core Animation without re-evaluating SwiftUI views.
+  private static let fadeInDuration: TimeInterval = 0.2
+  private static let fadeOutDuration: TimeInterval = 0.15
+
+  private func togglePreviewWithFade() {
+    guard let window = nswindow else { return }
+
+    fadeToken += 1
+    let token = fadeToken
+    let opening = !state.isOpen
+
+    // Start from the current alpha so a rapid close/open never flashes.
+    // Setting alphaValue directly also stops any in-flight alpha animation.
+    let container = slideoutContainerView
+    let fromAlpha = container?.alphaValue ?? 0
+    container?.alphaValue = fromAlpha
+    if opening && state == .closed {
+      container?.alphaValue = 0
+    }
+
+    togglePreviewStateWithAnimation(windowFrame: window.frame)
+    let expectedState = state
+
+    var newSize = window.frame.size
+    newSize.width = contentWidth
+    newSize = computeSizeWithPreview(newSize, state: expectedState)
+    if expectedState.isOpen {
+      placement = computePlacement(window: window, for: newSize)
+    }
+
+    var newOrigin = windowAnimationOrigin ?? window.frame.origin
+    newOrigin.y += (window.frame.height - newSize.height)
+    if placement == .left {
+      if windowAnimationOriginBaseState == .closed && expectedState.isOpen {
+        newOrigin.x -= slideoutWidth
+      } else if windowAnimationOriginBaseState == .open && !expectedState.isOpen {
+        newOrigin.x += slideoutWidth
+      }
+    }
+    let targetFrame = NSRect(origin: newOrigin, size: newSize)
+
+    // One-step frame change. On close the window keeps its expanded size until
+    // the fade-out finishes, so nothing is resized during the animation.
+    if opening {
+      window.setFrame(targetFrame, display: true)
+    }
+
+    let targetAlpha: CGFloat = opening ? 1 : 0
+    let duration = opening ? Self.fadeInDuration : Self.fadeOutDuration
+    // Precompute outside the @Sendable completion: comparing isolated enum
+    // conformances there is not allowed under strict concurrency.
+    let finalState = expectedState.animationDone()
+
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = duration
+      context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+      if let container {
+        container.animator().alphaValue = targetAlpha
+      }
+    } completionHandler: {
+      let controller = AppState.shared.preview
+      guard controller.fadeToken == token else { return }
+      controller.slideoutContainerView?.alphaValue = targetAlpha
+      if !opening {
+        controller.nswindow?.setFrame(targetFrame, display: true)
+      }
+      controller.state = finalState
     }
   }
 
@@ -242,6 +336,12 @@ class SlideoutController {
   func cancelAutoOpen() {
     autoOpenTask?.cancel()
     autoOpenTask = nil
+  }
+
+  /// Invalidates any in-flight fade completion. Called when the main panel
+  /// closes so a stale preview callback cannot reopen the slideout afterwards.
+  func cancelFadeAnimations() {
+    fadeToken += 1
   }
 
   func enableAutoOpen() {

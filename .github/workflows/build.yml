@@ -1,0 +1,94 @@
+name: Build Maccy
+
+# Manual-only: this workflow produces a personal ad-hoc signed build and is not
+# intended to replace the official signed/notarized release.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Maccy 2.8.0 and its SwiftPM dependencies require Swift 6.2. The arm64
+  # macOS 26 runner image ships Xcode 26.6 at this exact path. 26.6 uses a
+  # newer Swift compiler that no longer crashes in EarlyPerfInliner, so the
+  # standard Release optimization can be kept (important for scroll/animation
+  # smoothness).
+  DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+  SCHEME: Maccy
+  CONFIGURATION: Release
+  # The requesting Mac is Apple Silicon. Change to "arm64 x86_64" if a
+  # universal binary is preferred.
+  TARGET_ARCHS: arm64
+
+jobs:
+  build:
+    name: Release (arm64, ad-hoc signed)
+    # Xcode 26.3's actool crashes on macOS 15 runners due to a dyld symbol
+    # mismatch between its bundled AVFCore and the host CoreMedia/MediaToolbox.
+    # Xcode 26.3 on the macOS 26 arm64 runner is the matching toolchain.
+    # Deployment target stays macOS 14.0, so the app still runs on macOS 15.
+    runs-on: macos-26
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Verify toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: Build Release
+        run: |
+          xcodebuild \
+            -project Maccy.xcodeproj \
+            -scheme "$SCHEME" \
+            -configuration "$CONFIGURATION" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            ARCHS="$TARGET_ARCHS" \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY=- \
+            CODE_SIGNING_ALLOWED=YES \
+            DEVELOPMENT_TEAM= \
+            PROVISIONING_PROFILE_SPECIFIER= \
+            build
+
+      # Xcode leaves Sparkle's nested bundles (framework, XPC services,
+      # Updater.app) with their upstream identity. With an ad-hoc-signed main
+      # executable this makes dyld reject the framework at launch ("different
+      # Team IDs"). Re-sign every nested bundle ad-hoc, deepest first.
+      - name: Re-sign embedded bundles ad-hoc
+        run: |
+          APP="$RUNNER_TEMP/DerivedData/Build/Products/Release/Maccy.app"
+          test -d "$APP"
+          find "$APP" -depth \( -name '*.framework' -o -name '*.xpc' \
+            -o -name '*.app' -o -name '*.dylib' \) -print0 2>/dev/null \
+            | while IFS= read -r -d '' item; do
+                codesign --force --sign - --timestamp=none "$item" 2>/dev/null || true
+              done
+          codesign --force --sign - --timestamp=none "$APP"
+
+      - name: Verify signature
+        run: |
+          APP="$RUNNER_TEMP/DerivedData/Build/Products/Release/Maccy.app"
+          test -d "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+
+      - name: Package ZIP
+        run: |
+          mkdir -p "$RUNNER_TEMP/artifacts"
+          cd "$RUNNER_TEMP/DerivedData/Build/Products/Release"
+          ditto -c -k --sequesterRsrc --keepParent Maccy.app \
+            "$RUNNER_TEMP/artifacts/Maccy-Release-arm64-adhoc.zip"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Maccy-Release-arm64-adhoc
+          path: ${{ runner.temp }}/artifacts/Maccy-Release-arm64-adhoc.zip
+          if-no-files-found: error
+          retention-days: 30

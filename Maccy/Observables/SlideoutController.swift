@@ -258,6 +258,12 @@ class SlideoutController {
 
     state = opening ? .opening : .closing
 
+    // Deterministic drag guard: as soon as the drawer is visible, the panel
+    // must not treat a press on the preview as a window-background drag.
+    // Hover tracking alone is not enough when the pointer is already resting
+    // over a toolbar button while the drawer expands (no mouseEntered event).
+    window.isMovableByWindowBackground = !opening
+
     if opening {
       // Let SwiftUI commit the final preview size once before the window frame
       // starts moving. Text and images then reveal through the window clip.

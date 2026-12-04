@@ -28,7 +28,7 @@ where Element: Identifiable, RowContent: View, ModifiedForEach: View {
   }
 
   var body: some View {
-    LazyVStack(spacing: 0) {
+    LazyVStack(spacing: Popup.recordSpacing) {
       forEachModifier(
         EnumeratedForEach(data: items) { element, index in
           let previous = index > 0 ? items[index - 1] : nil

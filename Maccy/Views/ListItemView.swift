@@ -42,15 +42,23 @@ struct ListItemView<Title: View, ID: Hashable>: View {
   var selectionAppearance: SelectionAppearance = .none
   // Complete description used when the row's visual content is hidden from accessibility.
   var accessibilityLabel: String = ""
+  var showsRecordBorder: Bool = false
   @ViewBuilder var title: () -> Title
 
   @Default(.showApplicationIcons) private var showIcons
   @Environment(AppState.self) private var appState
   @Environment(ModifierFlags.self) private var modifierFlags
+  @Environment(\.colorScheme) private var colorScheme
 
   // Use the same selection number for the visible badge and accessibility value.
   private var displaySelectionIndex: String? {
     selectionIndex.map { "\($0 + 1)" }
+  }
+
+  private var recordBorderColor: Color {
+    colorScheme == .dark
+      ? Color.white.opacity(Popup.recordBorderOpacity)
+      : Color.gray.opacity(Popup.recordBorderOpacity)
   }
 
   var body: some View {
@@ -128,6 +136,13 @@ struct ListItemView<Title: View, ID: Hashable>: View {
       isSelected ? Color.accentColor.opacity(0.8) : .white.opacity(0.001),
       in: selectionAppearance.rect(cornerRadius: Popup.cornerRadius)
     )
+    .overlay {
+      if showsRecordBorder {
+        RoundedRectangle(cornerRadius: Popup.recordBorderCornerRadius)
+          .stroke(recordBorderColor, lineWidth: Popup.recordBorderWidth)
+          .allowsHitTesting(false)
+      }
+    }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(Text(accessibilityLabel))
     .accessibilityAddTraits(isSelected ? .isSelected : [])

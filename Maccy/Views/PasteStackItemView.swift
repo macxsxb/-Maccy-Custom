@@ -40,7 +40,8 @@ struct PasteStackItemView: View {
       isSelected: isSelected,
       selectionIndex: index,
       selectionAppearance: .none,
-      accessibilityLabel: item.title
+      accessibilityLabel: item.title,
+      showsRecordBorder: true
     ) {
       Text(verbatim: item.title)
     }

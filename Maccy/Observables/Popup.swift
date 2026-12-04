@@ -37,6 +37,12 @@ class Popup {
     22
   }
 
+  // Lightweight separators between clipboard records.
+  static let recordBorderCornerRadius: CGFloat = 6
+  static let recordBorderWidth: CGFloat = 1
+  static let recordBorderOpacity: Double = 0.18
+  static let recordSpacing: CGFloat = 4
+
   var needsResize = false
   var height: CGFloat = 0
   var headerHeight: CGFloat = 0

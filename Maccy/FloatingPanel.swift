@@ -2,6 +2,8 @@ import Defaults
 import SwiftUI
 
 // Same crossfade timings as the content preview, so both layers feel unified.
+// Linear alpha ramps feel smoother for very short transitions: the opacity
+// changes by the same small amount every frame, with no slow start or tail.
 private let popupFadeInDuration: TimeInterval = 0.2
 private let popupFadeOutDuration: TimeInterval = 0.15
 
@@ -122,7 +124,7 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
 
     NSAnimationContext.runAnimationGroup { context in
       context.duration = popupFadeInDuration
-      context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+      context.timingFunction = CAMediaTimingFunction(name: .linear)
       self.animator().alphaValue = 1
     } completionHandler: {
       let panel = AppState.shared.appDelegate?.panel
@@ -272,7 +274,7 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
 
     NSAnimationContext.runAnimationGroup { context in
       context.duration = popupFadeOutDuration
-      context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+      context.timingFunction = CAMediaTimingFunction(name: .linear)
       self.animator().alphaValue = 0
     } completionHandler: {
       let panel = AppState.shared.appDelegate?.panel

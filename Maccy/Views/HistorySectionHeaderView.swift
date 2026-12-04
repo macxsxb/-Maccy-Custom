@@ -3,11 +3,11 @@ import SwiftUI
 /// Lightweight section title above a date group. It is display-only and never
 /// participates in hit testing, selection, or keyboard navigation.
 struct HistorySectionHeaderView: View {
-  let titleKey: LocalizedStringKey
+  let title: String
 
   var body: some View {
     HStack {
-      Text(titleKey)
+      Text(verbatim: title)
         .font(.caption2)
         .foregroundStyle(.secondary)
       Spacer(minLength: 0)

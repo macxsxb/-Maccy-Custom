@@ -42,6 +42,8 @@ class Popup {
   static let recordBorderWidth: CGFloat = 1
   static let recordBorderOpacity: Double = 0.18
   static let recordSpacing: CGFloat = 4
+  // Extra gap between records belonging to different calendar days.
+  static let dateGroupSpacing: CGFloat = 8
 
   var needsResize = false
   var height: CGFloat = 0

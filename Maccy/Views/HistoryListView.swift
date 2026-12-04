@@ -27,10 +27,17 @@ struct HistoryListView: View {
     searchQuery.isEmpty && sortBy != .numberOfCopies
   }
 
-  private var groupedUnpinnedItems: [HistoryDateGroup: [HistoryItemDecorator]] {
-    guard dateGroupsEnabled else { return [:] }
+  private struct DateSection: Identifiable {
+    let group: HistoryDateGroup
+    var items: [HistoryItemDecorator]
+    var id: HistoryDateGroup { group }
+  }
 
-    var groups: [HistoryDateGroup: [HistoryItemDecorator]] = [:]
+  private var dateSections: [DateSection] {
+    guard dateGroupsEnabled else { return [] }
+
+    var sections: [DateSection] = []
+    var indices: [HistoryDateGroup: Int] = [:]
     for item in unpinnedItems {
       let date: Date?
       switch sortBy {
@@ -43,9 +50,14 @@ struct HistoryListView: View {
       }
       guard let date else { continue }
       let group = HistoryDateGroup.group(for: date)
-      groups[group, default: []].append(item)
+      if let index = indices[group] {
+        sections[index].items.append(item)
+      } else {
+        indices[group] = sections.count
+        sections.append(DateSection(group: group, items: [item]))
+      }
     }
-    return groups
+    return sections
   }
   private var showPinsSeparator: Bool {
     pinsVisible && !unpinnedItems.isEmpty
@@ -131,14 +143,17 @@ struct HistoryListView: View {
         Group {
           if dateGroupsEnabled {
             LazyVStack(spacing: Popup.recordSpacing) {
-              ForEach(HistoryDateGroup.allCases) { group in
-                if let items = groupedUnpinnedItems[group], !items.isEmpty {
-                  HistorySectionHeaderView(
-                    titleKey: LocalizedStringKey(group.titleKey)
-                  )
-                  MultipleSelectionListView(items: items) { previous, item, next, index in
-                    HistoryItemView(item: item, previous: previous, next: next, index: index)
-                  }
+              ForEach(dateSections.indices, id: \.self) { sectionIndex in
+                let section = dateSections[sectionIndex]
+                if sectionIndex > 0 {
+                  // Extra breathing room between different calendar days.
+                  Rectangle()
+                    .fill(.clear)
+                    .frame(height: Popup.dateGroupSpacing)
+                }
+                HistorySectionHeaderView(title: section.group.title)
+                MultipleSelectionListView(items: section.items) { previous, item, next, index in
+                  HistoryItemView(item: item, previous: previous, next: next, index: index)
                 }
               }
             }

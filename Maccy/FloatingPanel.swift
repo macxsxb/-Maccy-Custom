@@ -1,6 +1,10 @@
 import Defaults
 import SwiftUI
 
+// Same crossfade timings as the content preview, so both layers feel unified.
+private let popupFadeInDuration: TimeInterval = 0.2
+private let popupFadeOutDuration: TimeInterval = 0.15
+
 // An NSPanel subclass that implements floating panel traits.
 // https://stackoverflow.com/questions/46023769/how-to-show-a-window-without-stealing-focus-on-macos
 class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
@@ -13,9 +17,6 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     set {}
   }
 
-  // Same crossfade timings as the content preview, so both layers feel unified.
-  private static let fadeInDuration: TimeInterval = 0.2
-  private static let fadeOutDuration: TimeInterval = 0.15
   private var fadeToken: UInt = 0
 
   init(
@@ -120,7 +121,7 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     }
 
     NSAnimationContext.runAnimationGroup { context in
-      context.duration = Self.fadeInDuration
+      context.duration = popupFadeInDuration
       context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
       self.animator().alphaValue = 1
     } completionHandler: {
@@ -257,7 +258,7 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     // outside clicks must not wait for the 0.15s fade to finish.
     isPresented = false
     if isKeyWindow {
-      resignKeyWindow()
+      super.resignKey()
     }
     ignoresMouseEvents = true
     statusBarButton?.isHighlighted = false
@@ -270,7 +271,7 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     alphaValue = fromAlpha
 
     NSAnimationContext.runAnimationGroup { context in
-      context.duration = Self.fadeOutDuration
+      context.duration = popupFadeOutDuration
       context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
       self.animator().alphaValue = 0
     } completionHandler: {

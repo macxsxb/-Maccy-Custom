@@ -18,7 +18,7 @@
 "ImageHeightTooltip" = "أقصى ارتفاع معاينة الصورة.\nالافتراضي: 40.\nتلميح: قم بتعيينه إلى 16 ليبدو مثل عناصر النص.";
 "OpenPreviewAutomatically" = "فتح المعاينة تلقائيًا";
 "PreviewDelay" = "تأخير المعاينة:";
-"PreviewDelayTooltip" = "التأخير بالميللي ثانية حتى يتم عرض معاينة النافذة المنبثقة.\nالافتراضي: 1500.";
+"PreviewDelayTooltip" = "التأخير بالميللي ثانية حتى يتم عرض معاينة النافذة المنبثقة.\nالافتراضي: 0.";
 "HighlightMatches" = "تسليط الضوء على التطابقات:";
 "HighlightMatchColor" = "اللون";
 "HighlightMatchBold" = "عريض";

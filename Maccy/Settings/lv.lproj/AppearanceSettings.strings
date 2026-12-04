@@ -18,7 +18,7 @@
 "ImageHeightTooltip" = "Maksimālais attēla priekšskatījuma augstums.\nNoklusējums: 40.\nIeteikums: iestatiet uz 16, lai izskatītos kā teksta vienumi.";
 "OpenPreviewAutomatically" = "Automātiski atvērt priekšskatījumu";
 "PreviewDelay" = "Priekšskatījuma aizkave:";
-"PreviewDelayTooltip" = "Aizkave milisekundēs, līdz tiek parādīts priekšskatījuma uznirstošais logs.\nNoklusējums: 1500.";
+"PreviewDelayTooltip" = "Aizkave milisekundēs, līdz tiek parādīts priekšskatījuma uznirstošais logs.\nNoklusējums: 0.";
 "HighlightMatches" = "Iezīmēt atbilstības:";
 "HighlightMatchColor" = "Ar krāsu";
 "HighlightMatchBold" = "Treknrakstā";

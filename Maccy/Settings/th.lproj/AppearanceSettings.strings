@@ -18,7 +18,7 @@
 "ImageHeightTooltip" = "ความสูงสุดของตัวอย่างรูป.\nค่าเริ่มต้น: 40.\nHint: ตั้งเป็น 16 ขนาดรายการข้อความ";
 "OpenPreviewAutomatically" = "เปิดตัวอย่างโดยอัตโนมัติ";
 "PreviewDelay" = "ความล่าช้าในการดูตัวอย่าง:";
-"PreviewDelayTooltip" = "หน่วงเวลาเป็นมิลลิวินาทีจนกว่าจะแสดงตัวอย่างป๊อปอัป.\nค่าเริ่มต้น: 1500";
+"PreviewDelayTooltip" = "หน่วงเวลาเป็นมิลลิวินาทีจนกว่าจะแสดงตัวอย่างป๊อปอัป.\nค่าเริ่มต้น: 0";
 "HighlightMatches" = "ไฮไลท์การแข่งขัน:";
 "HighlightMatchColor" = "สี";
 "HighlightMatchBold" = "ตัวหนา";

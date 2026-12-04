@@ -58,7 +58,8 @@ nonisolated extension Defaults.Keys {
   static let popupPosition = Key<PopupPosition>("popupPosition", default: .cursor, suite: preferencesSuite)
   static let popupScreen = Key<Int>("popupScreen", default: 0, suite: preferencesSuite)
   static let openPreviewAutomatically = Key<Bool>("openPreviewAutomatically", default: true, suite: preferencesSuite)
-  static let previewDelay = Key<Int>("previewDelay", default: 1500, suite: preferencesSuite)
+  // 0 opens the preview immediately on selection, matching TopTab's reveal.
+  static let previewDelay = Key<Int>("previewDelay", default: 0, suite: preferencesSuite)
   static let previewAnimation = Key<PreviewAnimation>("previewAnimation", default: .fade, suite: preferencesSuite)
   static let removeFormattingByDefault = Key<Bool>("removeFormattingByDefault", default: false, suite: preferencesSuite)
   static let searchMode = Key<Search.Mode>("searchMode", default: .exact, suite: preferencesSuite)

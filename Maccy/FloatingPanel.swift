@@ -337,29 +337,8 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
 }
 
 private struct FloatingPanelRootView<Content: View>: View {
-  @State private var appState = AppState.shared
-
   let content: Content
   let onWindowDragEnded: () -> Void
-
-  /// Resolve the stable edit target ID (set by the preview toolbar) into the
-  /// actual item. The sheet must be hosted here, on the stable window root:
-  /// the preview toolbar lives in a nested NSHostingView that is rebuilt on
-  /// every drawer refresh, which discarded a local @State sheet instantly.
-  private var editingItemBinding: Binding<HistoryItemDecorator?> {
-    Binding(
-      get: {
-        guard let id = appState.editingItemID else { return nil }
-        return appState.history.items.first { $0.id == id }
-      },
-      set: { item in
-        guard item == nil else { return }
-        appState.editingItemID = nil
-        appState.isEditingItem = false
-        PreviewToolbarDebug.log("DATA edit sheet dismissed")
-      }
-    )
-  }
 
   var body: some View {
     content
@@ -371,8 +350,5 @@ private struct FloatingPanelRootView<Content: View>: View {
             onWindowDragEnded()
           }
       )
-      .sheet(item: editingItemBinding) { item in
-        ItemEditorView(for: item)
-      }
   }
 }

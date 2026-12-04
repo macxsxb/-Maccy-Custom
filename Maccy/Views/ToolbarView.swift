@@ -105,6 +105,25 @@ struct ToolbarView: View {
 
   @Namespace var unionNamespace
 
+  /// Resolve the stable edit target ID into the item. The source of truth is
+  /// AppState (not a local @State), because this toolbar lives in a nested
+  /// NSHostingView whose rootView is rebuilt on every drawer refresh — a local
+  /// @State is reset to nil immediately and the sheet never appears.
+  private var editingItemBinding: Binding<HistoryItemDecorator?> {
+    Binding(
+      get: {
+        guard let id = appState.editingItemID else { return nil }
+        return appState.history.items.first { $0.id == id }
+      },
+      set: { item in
+        guard item == nil else { return }
+        appState.editingItemID = nil
+        appState.isEditingItem = false
+        PreviewToolbarDebug.log("DATA edit sheet dismissed")
+      }
+    )
+  }
+
   enum Section: Hashable {
     case itemOptions
   }
@@ -190,9 +209,9 @@ struct ToolbarView: View {
         ToolbarButton {
           let id = editableItem?.id.uuidString ?? "nil"
           PreviewToolbarDebug.log("CALLBACK edit id=\(id) enabled=\(editItemEnabled)")
-          // Store only the stable ID in the shared AppState. The sheet is hosted
-          // by FloatingPanelRootView; a local @State here would be discarded as
-          // soon as the nested preview hosting view rebuilds its rootView.
+          // Store only the stable ID in the shared AppState. A local @State here
+          // would be discarded as soon as the nested preview hosting view
+          // rebuilds its rootView, so the sheet would never appear.
           appState.editingItemID = editableItem?.id
           appState.isEditingItem = appState.editingItemID != nil
           PreviewToolbarDebug.log("DATA edit sheet present=\(appState.editingItemID != nil)")
@@ -227,6 +246,9 @@ struct ToolbarView: View {
         }
         .accessibilityLabel(Text("toolbar_remove_paste_stack_action"))
       }
+    }
+    .sheet(item: editingItemBinding) { item in
+      ItemEditorView(for: item)
     }
   }
 }

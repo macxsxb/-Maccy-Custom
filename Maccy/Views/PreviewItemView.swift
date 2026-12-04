@@ -8,61 +8,52 @@ struct PreviewItemView: View {
   var item: HistoryItemDecorator
 
   @ViewBuilder
-  func previewImage(content: () -> some View) -> some View {
-    content()
-      .aspectRatio(contentMode: .fit)
-      .clipShape(.rect(cornerRadius: 5))
+  private func imagePlaceholder(systemImage: String) -> some View {
+    ZStack {
+      Color.gray.opacity(0.3)
+      Image(systemName: systemImage)
+        .symbolRenderingMode(.multicolor)
+    }
+    .frame(width: 160, height: 120)
+    .clipShape(.rect(cornerRadius: 5))
   }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
+      // The drawer width is fixed before the animation starts. Image and text
+      // are laid out inside that width and only revealed by the window clip.
       if item.hasImage {
-        AsyncView<NSImage?, _, _>(id: item.id) {
-          return await item.asyncGetPreviewImage()
-        } content: { image in
-          if let image = image {
-            previewImage {
+        ScrollView([.horizontal, .vertical]) {
+          AsyncView<NSImage?, _, _>(id: item.id) {
+            return await item.asyncGetPreviewImage()
+          } content: { image in
+            if let image {
               Image(nsImage: image)
                 .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipShape(.rect(cornerRadius: 5))
+            } else {
+              imagePlaceholder(systemImage: "photo.badge.exclamationmark")
             }
-          } else {
-            previewImage {
-              ZStack {
-                Color.gray.opacity(0.3)
-                  .frame(
-                    idealWidth: HistoryItemDecorator.previewImageSize.width,
-                    idealHeight: HistoryItemDecorator.previewImageSize.height
-                  )
-                Image(systemName: "photo.badge.exclamationmark")
-                  .symbolRenderingMode(.multicolor)
-                  .frame(alignment: .center)
-              }
-            }
+          } placeholder: {
+            imagePlaceholder(systemImage: "photo")
           }
-        } placeholder: {
-          previewImage {
-            ZStack {
-              Color.gray.opacity(0.3)
-                .frame(
-                  idealWidth: HistoryItemDecorator.previewImageSize.width,
-                  idealHeight: HistoryItemDecorator.previewImageSize.height
-                )
-              ProgressView()
-                .frame(alignment: .center)
-            }
-          }
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else {
         if item.previewText.byteCount >= Self.largeTextThreshold {
           LargeTextView(text: item.previewText.string)
             .id("textpreview-\(item.id)")
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
           ScrollView {
             Text(item.previewText.string)
               .font(.body)
               .frame(maxWidth: .infinity, alignment: .leading)
           }
-          .frame(maxWidth: .infinity)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
       }
 

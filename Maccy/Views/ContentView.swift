@@ -51,7 +51,9 @@ struct ContentView: View {
           .layoutPriority(1)
         }
       }
-      .frame(maxWidth: .infinity, alignment: .leading)
+      // The drawer overflows to the left while closed; anchoring the layout
+      // to the trailing edge keeps the main panel visually still.
+      .frame(maxWidth: .infinity, alignment: .trailing)
       .task {
         try? await appState.history.load()
       }

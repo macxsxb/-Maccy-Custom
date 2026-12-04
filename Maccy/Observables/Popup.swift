@@ -22,6 +22,8 @@ class Popup {
   static let horizontalSeparatorPadding = 6.0
   static let verticalPadding: CGFloat = 5
   static let horizontalPadding: CGFloat = 5
+  /// Fixed space between the preview's right edge and the main panel's left edge.
+  static let previewGap: CGFloat = 8
   static let minimumPreviewHeight: CGFloat = 150
 
   // Radius used for items inset by the padding. Ensures they visually have the same curvature

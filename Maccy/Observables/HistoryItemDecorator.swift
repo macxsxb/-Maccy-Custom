@@ -12,7 +12,15 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     return lhs.id == rhs.id
   }
 
-  static var previewImageSize: NSSize { NSScreen.forPopup?.visibleFrame.size ?? NSSize(width: 2048, height: 1536) }
+  /// Images are decoded to the preview drawer's width, never to the full
+  /// screen size. A screen-sized bitmap made large clipboard images stall the
+  /// main thread and pushed the layout around during the drawer animation.
+  static var previewImageSize: NSSize {
+    let screen = NSScreen.forPopup?.visibleFrame ?? NSScreen.main?.visibleFrame
+    let previewWidth = max(240, min(Defaults[.previewWidth], screen?.width ?? 900) - 32)
+    let previewHeight = max(240, min((screen?.height ?? 900) - 180, 1200))
+    return NSSize(width: previewWidth.rounded(), height: previewHeight.rounded())
+  }
   static var thumbnailImageSize: NSSize { NSSize(width: 340, height: Defaults[.imageMaxHeight]) }
 
   let id = UUID()
@@ -152,7 +160,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
       return
     }
     previewImageGenerationTask = Task { [weak self] in
-      self?.generatePreviewImage()
+      await self?.generatePreviewImage()
     }
   }
 
@@ -185,18 +193,33 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     thumbnailImage = image.resized(to: HistoryItemDecorator.thumbnailImageSize)
   }
 
+  private struct DecodedImage: @unchecked Sendable {
+    let image: NSImage
+  }
+
+  /// Decode and downsample off the main thread. The result is cached in the
+  /// decorator, so switching back to an item never decodes it again.
   @MainActor
-  private func generatePreviewImage() {
-    guard let image = item.image else {
-      return
+  private func generatePreviewImage() async {
+    guard let image = item.image else { return }
+    let source = DecodedImage(image: image)
+    let targetSize = Self.previewImageSize
+
+    let decoded: DecodedImage? = await withCheckedContinuation { continuation in
+      DispatchQueue.global(qos: .userInitiated).async {
+        let resized = source.image.resized(to: targetSize)
+        continuation.resume(returning: resized.map(DecodedImage.init))
+      }
     }
-    previewImage = image.resized(to: HistoryItemDecorator.previewImageSize)
+
+    guard !Task.isCancelled else { return }
+    previewImage = decoded?.image
   }
 
   @MainActor
   func sizeImages() {
-    generatePreviewImage()
-    generateThumbnailImage()
+    ensureThumbnailImage()
+    ensurePreviewImage()
   }
 
   func highlight(_ query: String, _ ranges: [Range<String.Index>]) {

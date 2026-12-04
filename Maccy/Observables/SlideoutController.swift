@@ -4,7 +4,9 @@ import Logging
 import Observation
 import SwiftUI
 
-// How the preview layer appears and disappears.
+// How the preview layer appears and disappears. The drawer implementation is
+// used for both styles; the preference only changes whether the revealed
+// content crossfades, never the frame motion.
 enum PreviewAnimation: String, CaseIterable, Identifiable, CustomStringConvertible, Defaults.Serializable {
   case fade
   case slide
@@ -20,11 +22,6 @@ enum PreviewAnimation: String, CaseIterable, Identifiable, CustomStringConvertib
     }
   }
 }
-
-// Same fade timing as TopTab's switch bar: 0.2s in / 0.15s out with
-// easeInEaseOut. The slide style keeps its original frame animation.
-let previewFadeInDuration: TimeInterval = 0.2
-let previewFadeOutDuration: TimeInterval = 0.15
 
 enum SlideoutState {
   case opening
@@ -70,6 +67,7 @@ enum SlideoutState {
 }
 
 enum SlideoutPlacement {
+  // The preview is always anchored to the left of the main panel.
   case left
   case right
 }
@@ -88,7 +86,16 @@ enum ResizingMode {
 @Observable
 class SlideoutController {
   let logger = Logger(label: "org.p0deje.Maccy")
-  static let animationDuration = 0.25
+
+  /// One frame animation drives the window, its background and the clip rect.
+  /// Opening is a soft ease-out; closing is a smooth ease-in-out with no bounce.
+  static let openDuration: TimeInterval = 0.25
+  static let closeDuration: TimeInterval = 0.2
+
+  /// Fixed gap between the preview's right edge and the main panel's left edge.
+  static let previewGap: CGFloat = 8
+  /// Used only when the visible screen cannot fit the preferred width.
+  static let minimumEffectivePreviewWidth: CGFloat = 120
 
   let onContentResize: (CGFloat) -> Void
   let onSlideoutResize: (CGFloat) -> Void
@@ -105,6 +112,7 @@ class SlideoutController {
     get { return _contentWidth }
     set {
       _contentWidth = max(minimumContentWidth, newValue).rounded()
+      contentResizeWidth = _contentWidth
       onContentResize(_contentWidth)
     }
   }
@@ -113,29 +121,27 @@ class SlideoutController {
     get { return _slideoutWidth }
     set {
       _slideoutWidth = max(minimumSlideoutWidth, newValue).rounded()
+      slideoutResizeWidth = _slideoutWidth
       onSlideoutResize(_slideoutWidth)
     }
   }
 
-  var placement: SlideoutPlacement = .right
+  /// Width used by the SwiftUI preview tree. It is committed before a frame
+  /// animation starts, so text/images are laid out once at the final size.
+  private(set) var effectivePreviewWidth: CGFloat
+  /// Kept for backwards compatibility; the drawer never flips sides.
+  var placement: SlideoutPlacement = .left
   var state: SlideoutState = .closed
   var resizingMode: ResizingMode = .none
 
-  /// The AppKit view hosting the slideout. Fade mode animates its `alphaValue`
-  /// with NSAnimationContext (Core Animation), matching TopTab's crossfade.
-  /// Animating SwiftUI `.opacity()` here re-evaluates the view tree per frame.
   weak var slideoutContainerView: NSView?
-  // Preview animation style is user-selectable in Appearance preferences.
   var usesFadeAnimation: Bool { Defaults[.previewAnimation] == .fade }
-  private var fadeToken: UInt = 0
 
   var nswindow: NSWindow? {
     return AppState.shared.appDelegate?.panel
   }
 
-  private var windowAnimationOrigin: CGPoint?
-  private var windowAnimationOriginBaseState: SlideoutState = .closed
-
+  private var animationToken: UInt = 0
   private var autoOpenTask: Task<Void, Never>?
   private var autoOpenSuppressed = false
   private var autoOpenEnabled = true
@@ -143,37 +149,73 @@ class SlideoutController {
   init(onContentResize: @escaping (CGFloat) -> Void, onSlideoutResize: @escaping (CGFloat) -> Void) {
     self.onContentResize = onContentResize
     self.onSlideoutResize = onSlideoutResize
+    self.effectivePreviewWidth = Defaults[.previewWidth].rounded()
   }
 
-  private func togglePreviewStateWithAnimation(windowFrame: NSRect) {
-    let newValue = state.toggleWithAnimation()
-    if !state.isAnimating && newValue.isAnimating {
-      contentAnimationWidth = contentWidth
-      windowAnimationOrigin = windowFrame.origin
-      windowAnimationOriginBaseState = state
-    }
-    state = newValue
-  }
+  // MARK: - Geometry
 
+  /// The preview never flips to the right. Kept as a method so existing call
+  /// sites stay simple while the placement rule lives in one place.
   func computePlacement(window: NSWindow, for size: NSSize) -> SlideoutPlacement {
-    guard let screen = window.screen?.frame else { return placement }
-    let windowFrame = window.frame
-    if windowFrame.minX + size.width > screen.maxX {
-      return .left
-    } else {
-      return .right
-    }
+    return .left
   }
 
   func computeSizeWithPreview(_ size: NSSize, state newState: SlideoutState) -> NSSize {
     var newSize = size
+    newSize.width = contentWidth
     if newState.isOpen {
-      newSize.width += slideoutWidth
+      newSize.width += Self.previewGap + effectivePreviewWidth
     }
-    let popup = AppState.shared.popup
-    newSize.height = popup.preferredHeight(for: popup.height)
+    // Height is owned by Popup.resize; changing it here would add a second,
+    // independent animation to the drawer.
     return newSize
   }
+
+  /// How much the main panel must be moved right, and how wide the preview can
+  /// be, so the whole combo fits the current screen before the animation starts.
+  private func fittedGeometry(window: NSWindow) -> (shift: CGFloat, width: CGFloat) {
+    let screenFrame = window.screen?.visibleFrame
+      ?? NSScreen.forPopup?.visibleFrame
+      ?? NSScreen.main?.visibleFrame
+      ?? NSRect(x: 0, y: 0, width: 4096, height: 2048)
+
+    let rightEdge = window.frame.maxX
+    let mainPanelLeft = rightEdge - contentWidth
+    let roomLeft = max(0, mainPanelLeft - screenFrame.minX)
+    // Keep the gap reserved before deciding how much width is left for the
+    // preview, otherwise a very narrow screen would still overflow by gap.
+    let roomForPreview = roomLeft - Self.previewGap
+
+    let preferred = slideoutWidth
+    var shift: CGFloat = 0
+    if roomForPreview < preferred {
+      // Moving the main panel right is done once, before the drawer animation.
+      let roomOnRight = max(0, screenFrame.maxX - rightEdge)
+      shift = min(preferred - roomForPreview, roomOnRight)
+    }
+
+    let available = roomForPreview + shift
+    // Never let the drawer push the combo past the screen edge. On an unusually
+    // narrow screen the preview simply becomes very small and scrolls inside.
+    let width: CGFloat = available >= Self.minimumEffectivePreviewWidth
+      ? min(preferred, available)
+      : max(0, available)
+    return (shift, width.rounded())
+  }
+
+  /// Called when the divider is dragged: the window must follow the new widths
+  /// without animating, otherwise content would be clipped.
+  func syncWindowFrameForResize() {
+    guard let window = nswindow, state != .closed else { return }
+    let width = contentWidth + Self.previewGap + slideoutWidth
+    var frame = window.frame
+    frame.origin.x = frame.maxX - width
+    frame.size.width = width
+    window.setFrame(frame, display: true)
+    effectivePreviewWidth = slideoutWidth
+  }
+
+  // MARK: - Toggle
 
   func togglePreview(trigger: SlideoutToggleTrigger = .manual) {
     if !state.isOpen {
@@ -182,121 +224,100 @@ class SlideoutController {
     }
 
     if trigger == .manual {
-      if state.isOpen {
-        autoOpenSuppressed = true
-      } else {
-        autoOpenSuppressed = false
-      }
+      autoOpenSuppressed = state.isOpen
     }
 
     cancelAutoOpen()
-
-    if usesFadeAnimation {
-      togglePreviewWithFade()
-    } else {
-      togglePreviewWithSlide()
-    }
+    animateDrawer(opening: !state.isOpen)
   }
 
-  private func togglePreviewWithSlide() {
-    // Switching from fade back to slide must leave the preview fully opaque.
-    slideoutContainerView?.alphaValue = 1
-
-    withAnimation(.easeInOut(duration: Self.animationDuration), completionCriteria: .removed) {
-      if let window = nswindow {
-        togglePreviewStateWithAnimation(windowFrame: window.frame)
-        var newSize = window.frame.size
-        newSize.width = contentWidth
-        newSize = computeSizeWithPreview(newSize, state: self.state)
-        if state.isOpen {
-          placement = computePlacement(window: window, for: newSize)
-        }
-
-        let expectedAnimationState = state
-        NSAnimationContext.runAnimationGroup { (context) in
-          var newOrigin = windowAnimationOrigin ?? window.frame.origin
-          newOrigin.y += (window.frame.height - newSize.height)
-
-          if placement == .left {
-            if windowAnimationOriginBaseState == .closed && state.isOpen {
-              newOrigin.x -= slideoutWidth
-            } else if windowAnimationOriginBaseState == .open
-              && !state.isOpen {
-              newOrigin.x += slideoutWidth
-            }
-            // Otherwise the base is the desired position
-          }
-          context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-          context.completionHandler = {
-            if self.state == expectedAnimationState {
-              self.state = expectedAnimationState.animationDone()
-            }
-          }
-          context.duration = Self.animationDuration
-          window.animator().setFrame(
-            NSRect(origin: newOrigin, size: newSize),
-            display: true
-          )
-        }
-      }
-    } completion: {
-    }
+  /// Single-click preview: open for the current selection. Never toggles.
+  func openPreviewIfNeeded() {
+    guard !state.isOpen else { return }
+    let navigator = AppState.shared.navigator
+    guard navigator.leadHistoryItem != nil || navigator.pasteStackSelected else { return }
+    togglePreview(trigger: .autoOpen)
   }
 
-  // The window frame changes in one step; only opacity animates. The alpha
-  // animation itself is owned by SlideoutAlphaHost and driven directly from
-  // `state`, so it always runs after SwiftUI has mounted the hosting view.
-  // Animating it from here raced view creation and left the preview at alpha 0.
-  private func togglePreviewWithFade() {
+  private func animateDrawer(opening: Bool) {
     guard let window = nswindow else { return }
 
-    fadeToken += 1
-    let token = fadeToken
-    let opening = !state.isOpen
+    // Invalidate any in-flight animation and any completion from it. A new
+    // animation always starts from the frame currently on screen.
+    animationToken += 1
+    let token = animationToken
 
-    togglePreviewStateWithAnimation(windowFrame: window.frame)
-    let expectedState = state
+    let geometry = fittedGeometry(window: window)
+    effectivePreviewWidth = geometry.width
 
-    var newSize = window.frame.size
-    newSize.width = contentWidth
-    newSize = computeSizeWithPreview(newSize, state: expectedState)
-    if expectedState.isOpen {
-      placement = computePlacement(window: window, for: newSize)
+    // Reposition the whole combo first when the screen's left edge is tight.
+    // This is a single layout step, not part of the timed drawer motion.
+    if opening, geometry.shift > 0 {
+      var frame = window.frame
+      frame.origin.x += geometry.shift
+      window.setFrame(frame, display: true)
     }
 
-    var newOrigin = windowAnimationOrigin ?? window.frame.origin
-    newOrigin.y += (window.frame.height - newSize.height)
-    if placement == .left {
-      if windowAnimationOriginBaseState == .closed && expectedState.isOpen {
-        newOrigin.x -= slideoutWidth
-      } else if windowAnimationOriginBaseState == .open && !expectedState.isOpen {
-        newOrigin.x += slideoutWidth
-      }
-    }
-    let targetFrame = NSRect(origin: newOrigin, size: newSize)
+    let rightEdge = window.frame.maxX
+    let totalWidth = opening
+      ? contentWidth + Self.previewGap + effectivePreviewWidth
+      : contentWidth
 
-    // Grow/shrink the window in a single step, never per frame.
+    var targetFrame = window.frame
+    targetFrame.size.width = totalWidth
+    targetFrame.origin.x = rightEdge - totalWidth
+
+    state = opening ? .opening : .closing
+
     if opening {
-      window.setFrame(targetFrame, display: true)
-    }
-
-    // Precompute outside the @Sendable completion: comparing isolated enum
-    // conformances there is not allowed under strict concurrency.
-    let finalState = expectedState.animationDone()
-    let duration = opening ? previewFadeInDuration : previewFadeOutDuration
-
-    // The hosting view fades via its own `onChange`/`updateNSView` path. Here we
-    // only advance state after the matching duration and reclaim the width on
-    // close. A token invalidates stale completions on rapid toggles.
-    DispatchQueue.main.asyncAfter(deadline: .now() + duration) {
-      let controller = AppState.shared.preview
-      guard controller.fadeToken == token else { return }
-      if !opening {
-        controller.nswindow?.setFrame(targetFrame, display: true)
+      // Let SwiftUI commit the final preview size once before the window frame
+      // starts moving. Text and images then reveal through the window clip.
+      Task { @MainActor in
+        await Task.yield()
+        self.applyDrawerFrame(token: token, opening: opening, targetFrame: targetFrame)
       }
-      controller.state = finalState
+    } else {
+      applyDrawerFrame(token: token, opening: opening, targetFrame: targetFrame)
     }
   }
+
+  private func applyDrawerFrame(token: UInt, opening: Bool, targetFrame: NSRect) {
+    guard let window = nswindow, animationToken == token else { return }
+    let duration = opening ? Self.openDuration : Self.closeDuration
+    let easing = opening
+      ? CAMediaTimingFunction(controlPoints: 0.16, 1.0, 0.3, 1.0)
+      : CAMediaTimingFunction(controlPoints: 0.4, 0.0, 0.2, 1.0)
+
+    // The fade preference, when enabled, is part of this same animation group
+    // so content and clipping always share the drawer's progress.
+    let container = slideoutContainerView
+    if usesFadeAnimation {
+      if opening { container?.alphaValue = 0 }
+    } else {
+      container?.alphaValue = 1
+    }
+
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = duration
+      context.timingFunction = easing
+      context.completionHandler = { [weak self] in
+        guard let self, self.animationToken == token else { return }
+        self.state = opening ? .open : .closed
+      }
+      window.animator().setFrame(targetFrame, display: true)
+      if usesFadeAnimation {
+        container?.animator().alphaValue = opening ? 1 : 0
+      }
+    }
+  }
+
+  /// Invalidates drawer work. Called when the panel closes so a stale
+  /// completion cannot reopen or keep a preview alive.
+  func cancelAnimations() {
+    animationToken += 1
+  }
+
+  // MARK: - Resizing
 
   func startResize(mode: ResizingMode) {
     logger.info("Starting resize with mode \(mode)")
@@ -316,17 +337,10 @@ class SlideoutController {
       slideoutWidth = slideoutResizeWidth
     }
     resizingMode = .none
+    syncWindowFrameForResize()
   }
 
-  /// Single-click preview: open the slideout for the current selection,
-  /// independent of the auto-preview settings/suppression. No-op if already
-  /// open, so it never acts as a toggle.
-  func openPreviewIfNeeded() {
-    guard !state.isOpen else { return }
-    let navigator = AppState.shared.navigator
-    guard navigator.leadHistoryItem != nil || navigator.pasteStackSelected else { return }
-    togglePreview(trigger: .autoOpen)
-  }
+  // MARK: - Auto open
 
   func startAutoOpen() {
     cancelAutoOpen()
@@ -352,10 +366,8 @@ class SlideoutController {
     autoOpenTask = nil
   }
 
-  /// Invalidates any in-flight fade completion. Called when the main panel
-  /// closes so a stale preview callback cannot reopen the slideout afterwards.
   func cancelFadeAnimations() {
-    fadeToken += 1
+    cancelAnimations()
   }
 
   func enableAutoOpen() {

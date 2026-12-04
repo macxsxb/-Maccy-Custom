@@ -106,7 +106,11 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
 
     let size = Defaults[.windowSize]
     let miniumHeight: CGFloat = AppState.shared.popup.minimumHeight
-    let finalWidth = min(frame.width, size.width)
+    let preview = AppState.shared.preview
+    preview.cancelAnimations()
+    if preview.state != .closed { preview.state = .closed }
+    // The main panel never includes the drawer width.
+    let finalWidth = preview.contentWidth.rounded()
     let finalHeight = max(min(height, size.height), miniumHeight)
     setContentSize(NSSize(width: finalWidth, height: finalHeight))
     setFrameOrigin(popupPosition.origin(size: frame.size, statusBarButton: statusBarButton))
@@ -137,18 +141,25 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     newSize.height = newHeight
     var newOrigin = frame.origin
     newOrigin.y += (frame.height - newSize.height)
+    let target = NSRect(origin: newOrigin, size: newSize)
+
+    // Never run a second frame animation while the drawer is moving; two
+    // concurrent window animations were a source of visible jitter.
+    guard !AppState.shared.preview.state.isAnimating else {
+      setFrame(target, display: true)
+      return
+    }
 
     NSAnimationContext.runAnimationGroup { (context) in
       context.duration = 0.2
-      animator().setFrame(NSRect(origin: newOrigin, size: newSize), display: true)
+      animator().setFrame(target, display: true)
     }
   }
 
   func determinePreviewPlacement() {
-    let preview = AppState.shared.preview
-    guard !preview.state.isOpen else { return }
-    let newSize = preview.computeSizeWithPreview(frame.size, state: .open)
-    preview.placement = preview.computePlacement(window: self, for: newSize)
+    // Placement is locked to the left; moving the panel must not flip the
+    // drawer to the other side.
+    AppState.shared.preview.placement = .left
   }
 
   func saveWindowPosition() {
@@ -173,8 +184,11 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     if inLiveResize && preview.resizingMode == .none {
       let screenPoint = NSEvent.mouseLocation
       let windowPoint = convertPoint(fromScreen: screenPoint)
-      let location: SlideoutPlacement = windowPoint.x <= frame.width / 2 ? .left : .right
-      if (location == preview.placement) && preview.state == .open {
+      // The divider is near the left edge of the window in left-anchored mode.
+      let dividerX = preview.state == .open
+        ? preview.effectivePreviewWidth + SlideoutController.previewGap / 2
+        : 0
+      if windowPoint.x <= dividerX && preview.state == .open {
         preview.startResize(mode: .slideout)
       } else {
         preview.startResize(mode: .content)
@@ -187,10 +201,10 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
 
     if inLiveResize && preview.resizingMode != .none {
       if preview.resizingMode == .content && preview.state == .open {
-        minPreview = preview.slideoutWidth
+        minPreview = preview.slideoutWidth + SlideoutController.previewGap
       }
       if preview.resizingMode == .slideout {
-        minPreview = preview.minimumSlideoutWidth
+        minPreview = preview.minimumSlideoutWidth + SlideoutController.previewGap
         minContent = preview.contentWidth
       }
     }

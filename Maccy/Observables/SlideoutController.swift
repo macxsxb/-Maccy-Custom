@@ -271,6 +271,9 @@ class SlideoutController {
 
     let targetAlpha: CGFloat = opening ? 1 : 0
     let duration = opening ? Self.fadeInDuration : Self.fadeOutDuration
+    // Precompute outside the @Sendable completion: comparing isolated enum
+    // conformances there is not allowed under strict concurrency.
+    let finalState = expectedState.animationDone()
 
     NSAnimationContext.runAnimationGroup { context in
       context.duration = duration
@@ -285,9 +288,7 @@ class SlideoutController {
       if !opening {
         controller.nswindow?.setFrame(targetFrame, display: true)
       }
-      if controller.state == expectedState {
-        controller.state = expectedState.animationDone()
-      }
+      controller.state = finalState
     }
   }
 

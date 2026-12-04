@@ -31,6 +31,11 @@ private struct SlideoutAlphaHost<Hosted: View>: NSViewRepresentable {
   let controller: SlideoutController
   let content: Hosted
 
+  init(controller: SlideoutController, @ViewBuilder content: () -> Hosted) {
+    self.controller = controller
+    self.content = content()
+  }
+
   func makeCoordinator() -> SlideoutController { controller }
 
   func makeNSView(context: Context) -> NSHostingView<Hosted> {

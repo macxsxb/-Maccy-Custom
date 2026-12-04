@@ -27,17 +27,34 @@ struct HistoryListView: View {
     searchQuery.isEmpty && sortBy != .numberOfCopies
   }
 
-  private struct DateSection: Identifiable {
-    let group: HistoryDateGroup
-    var items: [HistoryItemDecorator]
-    var id: HistoryDateGroup { group }
+  // One flat list of rows (headers + items) rendered by a single LazyVStack.
+  // Nesting a LazyVStack per date group defeats lazy loading and makes every
+  // record render at once, which stutters while scrolling and when the preview
+  // opens. Keeping rows flat makes the scroll view lazy again.
+  private enum HistoryRow: Identifiable {
+    case header(HistoryDateGroup, extraTopSpacing: Bool)
+    case item(
+      previous: HistoryItemDecorator?,
+      current: HistoryItemDecorator,
+      next: HistoryItemDecorator?,
+      index: Int
+    )
+
+    var id: String {
+      switch self {
+      case .header(let group, _):
+        return "header-\(group.id)"
+      case .item(_, let item, _, _):
+        return "item-\(item.id.uuidString)"
+      }
+    }
   }
 
-  private var dateSections: [DateSection] {
+  private var dateRows: [HistoryRow] {
     guard dateGroupsEnabled else { return [] }
 
-    var sections: [DateSection] = []
-    var indices: [HistoryDateGroup: Int] = [:]
+    var groups: [(group: HistoryDateGroup, items: [HistoryItemDecorator])] = []
+    var groupIndices: [HistoryDateGroup: Int] = [:]
     for item in unpinnedItems {
       let date: Date?
       switch sortBy {
@@ -50,14 +67,28 @@ struct HistoryListView: View {
       }
       guard let date else { continue }
       let group = HistoryDateGroup.group(for: date)
-      if let index = indices[group] {
-        sections[index].items.append(item)
+      if let index = groupIndices[group] {
+        groups[index].items.append(item)
       } else {
-        indices[group] = sections.count
-        sections.append(DateSection(group: group, items: [item]))
+        groupIndices[group] = groups.count
+        groups.append((group, [item]))
       }
     }
-    return sections
+
+    var rows: [HistoryRow] = []
+    rows.reserveCapacity(unpinnedItems.count + groups.count)
+    for (sectionIndex, section) in groups.enumerated() {
+      rows.append(.header(section.group, extraTopSpacing: sectionIndex > 0))
+      let items = section.items
+      for (itemIndex, item) in items.enumerated() {
+        let previous = itemIndex > 0 ? items[itemIndex - 1] : nil
+        let next = itemIndex < items.count - 1 ? items[itemIndex + 1] : nil
+        rows.append(
+          .item(previous: previous, current: item, next: next, index: itemIndex)
+        )
+      }
+    }
+    return rows
   }
   private var showPinsSeparator: Bool {
     pinsVisible && !unpinnedItems.isEmpty
@@ -113,6 +144,8 @@ struct HistoryListView: View {
     let bottomSeparatorVisible = !historyEmpty && bottomPinsVisible
     let scrollTopPadding = topSeparatorVisible ? Popup.verticalSeparatorPadding : topPadding
     let scrollBottomPadding = bottomSeparatorVisible ? Popup.verticalSeparatorPadding : bottomPadding
+    // Build the grouped rows exactly once per body evaluation.
+    let rows = dateGroupsEnabled ? dateRows : []
 
     VStack(spacing: 0) {
       if let stack = appState.history.pasteStack,
@@ -142,17 +175,15 @@ struct HistoryListView: View {
       ScrollViewReader { proxy in
         Group {
           if dateGroupsEnabled {
+            // A single flat LazyVStack keeps scrolling lazy. Headers are plain
+            // rows; the extra gap before a header separates calendar days.
             LazyVStack(spacing: Popup.recordSpacing) {
-              ForEach(dateSections.indices, id: \.self) { sectionIndex in
-                let section = dateSections[sectionIndex]
-                if sectionIndex > 0 {
-                  // Extra breathing room between different calendar days.
-                  Rectangle()
-                    .fill(.clear)
-                    .frame(height: Popup.dateGroupSpacing)
-                }
-                HistorySectionHeaderView(title: section.group.title)
-                MultipleSelectionListView(items: section.items) { previous, item, next, index in
+              ForEach(rows) { row in
+                switch row {
+                case .header(let group, let extraTopSpacing):
+                  HistorySectionHeaderView(title: group.title)
+                    .padding(.top, extraTopSpacing ? Popup.dateGroupSpacing : 0)
+                case .item(let previous, let item, let next, let index):
                   HistoryItemView(item: item, previous: previous, next: next, index: index)
                 }
               }

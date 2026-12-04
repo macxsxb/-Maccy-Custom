@@ -1,6 +1,7 @@
 import AppKit
 import Defaults
 import KeyboardShortcuts
+import OSLog
 import Observation
 
 enum PopupState {
@@ -52,6 +53,7 @@ class Popup {
   private var eventsMonitor: Any?
   private var lastClickTime: TimeInterval = 0
   private var lastClickLocation: NSPoint = .zero
+  private let doubleClickLogger = Logger(subsystem: "org.p0deje.Maccy", category: "double-click")
 
   private var state: PopupState = .toggle
 
@@ -158,25 +160,51 @@ class Popup {
   private func handleMouseUp(_ event: NSEvent) -> NSEvent? {
     guard Defaults[.doubleClickToPaste],
           let panel = AppState.shared.appDelegate?.panel,
-          panel.isPresented,
-          event.window === panel else {
+          panel.isPresented else {
       return event
     }
 
-    // Let text fields keep their native double-click (word selection).
-    let responder = panel.firstResponder
-    if responder is NSTextView || responder is NSTextField {
+    // Use screen coordinates for every geometric check. The panel resizes when
+    // the preview opens on single click, so window coordinates of the same
+    // physical point shift between the two clicks of a double click.
+    let windowPoint = event.locationInWindow
+    let screenPoint: NSPoint
+    if let eventWindow = event.window {
+      screenPoint = NSPoint(
+        x: eventWindow.frame.origin.x + windowPoint.x,
+        y: eventWindow.frame.origin.y + windowPoint.y
+      )
+    } else {
+      screenPoint = NSEvent.mouseLocation
+    }
+
+    // Ignore clicks outside the panel.
+    guard panel.frame.contains(screenPoint) else {
       lastClickTime = 0
       return event
     }
 
+    // Keep the search field's native double-click (word selection). The panel
+    // holds focus in the search field the whole time, so checking only the
+    // firstResponder's *type* would wrongly skip every list-item click. Check
+    // whether the click actually lands inside the focused text view instead.
+    if let responder = panel.firstResponder as? NSView {
+      let responderFrame = responder.convert(responder.bounds, to: nil)
+      if responderFrame.contains(windowPoint) {
+        lastClickTime = 0
+        return event
+      }
+    }
+
     let now = event.timestamp
-    let location = event.locationInWindow
-    let isDoubleClick = now - lastClickTime <= 0.4 &&
-      abs(location.x - lastClickLocation.x) <= 6 &&
-      abs(location.y - lastClickLocation.y) <= 6
+    let isDoubleClick = event.clickCount >= 2 ||
+      (now - lastClickTime <= 0.5 &&
+        hypot(screenPoint.x - lastClickLocation.x, screenPoint.y - lastClickLocation.y) <= 10)
     lastClickTime = now
-    lastClickLocation = location
+    lastClickLocation = screenPoint
+    doubleClickLogger.info(
+      "mouseUp clickCount=\(event.clickCount) double=\(isDoubleClick) point=\(screenPoint.x, privacy: .public),\(screenPoint.y, privacy: .public)"
+    )
 
     guard isDoubleClick else { return event }
 
@@ -188,6 +216,7 @@ class Popup {
       Clipboard.shared.copy(item.item, removeFormatting: Defaults[.removeFormattingByDefault])
       Clipboard.shared.paste()
       state.history.searchQuery = ""
+      self.doubleClickLogger.info("paste dispatched")
     }
 
     // Consume the second mouse-up so it doesn't issue a redundant copy.

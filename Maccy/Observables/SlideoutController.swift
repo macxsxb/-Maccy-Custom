@@ -22,9 +22,10 @@ enum PreviewAnimation: String, CaseIterable, Identifiable, CustomStringConvertib
 }
 
 // Slow, gentle crossfade used by the fade style (slide style keeps the
-// original frame-based animation in togglePreviewWithSlide()).
+// original frame-based animation in togglePreviewWithSlide()). Fade-out is
+// longer so opacity has a soft tail before the preview fully disappears.
 let previewFadeInDuration: TimeInterval = 0.4
-let previewFadeOutDuration: TimeInterval = 0.3
+let previewFadeOutDuration: TimeInterval = 0.45
 
 enum SlideoutState {
   case opening

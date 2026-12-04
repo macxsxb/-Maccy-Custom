@@ -81,12 +81,13 @@ private struct SlideoutAlphaHost<Hosted: View>: NSViewRepresentable {
 
     let duration = controller.state.isOpen
       ? previewFadeInDuration : previewFadeOutDuration
-    // A linear alpha ramp keeps opacity changing by the same small amount
-    // every frame. easeInEaseOut spends time near zero/one and reads as a jerk
-    // on short transitions.
+    // Fade-in is linear; fade-out uses easeOut so opacity settles near zero
+    // instead of disappearing abruptly on the last frame.
     NSAnimationContext.runAnimationGroup { ctx in
       ctx.duration = duration
-      ctx.timingFunction = CAMediaTimingFunction(name: .linear)
+      ctx.timingFunction = target == 1
+        ? CAMediaTimingFunction(name: .linear)
+        : CAMediaTimingFunction(name: .easeOut)
       nsView.animator().alphaValue = target
     }
   }

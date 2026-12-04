@@ -1,11 +1,11 @@
 import Defaults
 import SwiftUI
 
-// Same crossfade timings as the content preview, so both layers feel unified.
-// Linear alpha ramps feel smoother for very short transitions: the opacity
-// changes by the same small amount every frame, with no slow start or tail.
+// Fade-in stays linear so the panel appears immediately and evenly. Fade-out
+// is longer and eases out: alpha approaches zero gently instead of snapping
+// to zero on the last frame.
 private let popupFadeInDuration: TimeInterval = 0.2
-private let popupFadeOutDuration: TimeInterval = 0.15
+private let popupFadeOutDuration: TimeInterval = 0.28
 
 // An NSPanel subclass that implements floating panel traits.
 // https://stackoverflow.com/questions/46023769/how-to-show-a-window-without-stealing-focus-on-macos
@@ -274,7 +274,7 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
 
     NSAnimationContext.runAnimationGroup { context in
       context.duration = popupFadeOutDuration
-      context.timingFunction = CAMediaTimingFunction(name: .linear)
+      context.timingFunction = CAMediaTimingFunction(name: .easeOut)
       self.animator().alphaValue = 0
     } completionHandler: {
       let panel = AppState.shared.appDelegate?.panel

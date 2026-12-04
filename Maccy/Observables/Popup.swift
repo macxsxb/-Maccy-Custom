@@ -184,7 +184,7 @@ class Popup {
     // sits at the top of the panel; use its stored height instead of the
     // current firstResponder, which may be a container view covering the whole
     // panel and would otherwise swallow every click on the list.
-    let headerBottom = panel.frame.maxY - panel.headerHeight - Popup.verticalPadding
+    let headerBottom = panel.frame.maxY - AppState.shared.popup.headerHeight - Popup.verticalPadding
     if screenPoint.y > headerBottom { return event }
 
     // Require both the system's classification AND a tighter 0.3s/12pt window.

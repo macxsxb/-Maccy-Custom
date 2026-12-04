@@ -13,6 +13,11 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     set {}
   }
 
+  // Same crossfade timings as the content preview, so both layers feel unified.
+  private static let fadeInDuration: TimeInterval = 0.2
+  private static let fadeOutDuration: TimeInterval = 0.15
+  private var fadeToken: UInt = 0
+
   init(
     contentRect: NSRect,
     identifier: String = "",
@@ -46,6 +51,7 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     hidesOnDeactivate = false
     backgroundColor = .clear
     titlebarSeparatorStyle = .none
+    alphaValue = 0
 
     // Hide all traffic light buttons
     standardWindowButton(.closeButton)?.isHidden = true
@@ -88,12 +94,21 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
   }
 
   func open(height: CGFloat, at popupPosition: PopupPosition = Defaults[.popupPosition]) {
+    fadeToken += 1
+    let token = fadeToken
+
+    // Start from the current alpha. If a fade-out was interrupted, this
+    // continues from where it stopped instead of jumping to zero.
+    let fromAlpha = alphaValue
+    alphaValue = fromAlpha
+
     let size = Defaults[.windowSize]
     let miniumHeight: CGFloat = AppState.shared.popup.minimumHeight
     let finalWidth = min(frame.width, size.width)
     let finalHeight = max(min(height, size.height), miniumHeight)
     setContentSize(NSSize(width: finalWidth, height: finalHeight))
     setFrameOrigin(popupPosition.origin(size: frame.size, statusBarButton: statusBarButton))
+    ignoresMouseEvents = false
     orderFrontRegardless()
     makeKey()
     isPresented = true
@@ -102,6 +117,16 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
       DispatchQueue.main.async {
         self.statusBarButton?.isHighlighted = true
       }
+    }
+
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = Self.fadeInDuration
+      context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+      self.animator().alphaValue = 1
+    } completionHandler: {
+      let panel = AppState.shared.appDelegate?.panel
+      guard let panel, panel.fadeToken == token else { return }
+      panel.alphaValue = 1
     }
   }
 
@@ -221,15 +246,50 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
   }
 
   override func close() {
+    // Ignore duplicate closes while a fade-out is already running.
+    guard isPresented else { return }
+
+    fadeToken += 1
+    let token = fadeToken
+    let appState = AppState.shared
+
+    // Release keyboard focus and event handling immediately. Copy/paste and
+    // outside clicks must not wait for the 0.15s fade to finish.
+    isPresented = false
+    if isKeyWindow {
+      resignKeyWindow()
+    }
+    ignoresMouseEvents = true
+    statusBarButton?.isHighlighted = false
+    appState.preview.cancelAutoOpen()
+    appState.preview.cancelFadeAnimations()
+    onClose()
+
+    // Keep the preview mounted so it fades out together with the main panel.
+    let fromAlpha = alphaValue
+    alphaValue = fromAlpha
+
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = Self.fadeOutDuration
+      context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+      self.animator().alphaValue = 0
+    } completionHandler: {
+      let panel = AppState.shared.appDelegate?.panel
+      guard let panel, panel.fadeToken == token else { return }
+      panel.finishClose()
+    }
+  }
+
+  private func finishClose() {
     super.close()
+    alphaValue = 0
+    ignoresMouseEvents = false
+
     let appState = AppState.shared
     appState.preview.state = .closed
     appState.isEditingItem = false
     appState.navigator.isDragAndDropInProgress = false
     appState.navigator.isManualMultiSelect = false
-    isPresented = false
-    statusBarButton?.isHighlighted = false
-    onClose()
   }
 
   // Allow text inputs inside the panel can receive focus

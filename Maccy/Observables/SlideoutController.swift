@@ -336,6 +336,12 @@ class SlideoutController {
     autoOpenTask = nil
   }
 
+  /// Invalidates any in-flight fade completion. Called when the main panel
+  /// closes so a stale preview callback cannot reopen the slideout afterwards.
+  func cancelFadeAnimations() {
+    fadeToken += 1
+  }
+
   func enableAutoOpen() {
     autoOpenEnabled = true
   }

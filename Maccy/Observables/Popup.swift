@@ -195,9 +195,11 @@ class Popup {
     // animates and the window origin moves.
     let preview = AppState.shared.preview
     if preview.state.isOpen {
-      let windowPoint = (panel as NSWindow).convert(screenPoint, from: nil)
-      let previewRightEdge = preview.effectivePreviewWidth + Popup.previewGap
-      if windowPoint.x >= 0 && windowPoint.x <= previewRightEdge {
+      // The drawer is pinned to the window's left edge, so its screen-space
+      // range is [frame.minX, frame.minX + width + gap].
+      let previewRight = panel.frame.minX
+        + preview.effectivePreviewWidth + Popup.previewGap
+      if screenPoint.x >= panel.frame.minX && screenPoint.x <= previewRight {
         return event
       }
     }

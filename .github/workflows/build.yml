@@ -4,16 +4,21 @@ name: Build Maccy
 # intended to replace the official signed/notarized release.
 on:
   workflow_dispatch:
+    inputs:
+      runner_label:
+        description: GitHub-hosted macOS runner label (use macos-26-intel if arm64 runners are queued)
+        required: false
+        default: macos-26
+        type: string
 
 permissions:
   contents: read
 
 env:
-  # Maccy 2.8.0 and its SwiftPM dependencies require Swift 6.2. The arm64
-  # macOS 26 runner image ships Xcode 26.6 at this exact path. 26.6 uses a
-  # newer Swift compiler that no longer crashes in EarlyPerfInliner, so the
-  # standard Release optimization can be kept (important for scroll/animation
-  # smoothness).
+  # Verified against the GitHub-hosted macOS 26 runner images (2026-11-30):
+  # Xcode 26.6 build 17F113 at this path, Swift 6.3.3. KeyboardShortcuts 3.1.0
+  # declares swift-tools-version 6.2, so an older toolchain cannot build this
+  # revision. Xcode 26.6 also avoids the EarlyPerfInliner Release crash.
   DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
   SCHEME: Maccy
   CONFIGURATION: Release
@@ -24,11 +29,11 @@ env:
 jobs:
   build:
     name: Release (arm64, ad-hoc signed)
-    # Xcode 26.3's actool crashes on macOS 15 runners due to a dyld symbol
-    # mismatch between its bundled AVFCore and the host CoreMedia/MediaToolbox.
-    # Xcode 26.3 on the macOS 26 arm64 runner is the matching toolchain.
-    # Deployment target stays macOS 14.0, so the app still runs on macOS 15.
-    runs-on: macos-26
+    # Both macos-26 (arm64) and macos-26-intel images ship Xcode 26.6. Cross
+    # compiling ARCHS=arm64 on the Intel runner is supported, so it can be used
+    # when arm64 runners are heavily queued. Deployment target stays macOS
+    # 14.0, so the app runs on the requesting Mac's macOS 15.7.9.
+    runs-on: ${{ inputs.runner_label || 'macos-26' }}
     timeout-minutes: 45
 
     steps:
@@ -40,6 +45,14 @@ jobs:
           sw_vers
           xcodebuild -version
           swift --version
+          xcodebuild -version | grep -q 'Xcode 26.6' || {
+            echo '::error::Xcode 26.6 is required for this revision'
+            exit 1
+          }
+          swift --version | grep -qE 'Apple Swift version (6\.[2-9]|[7-9])' || {
+            echo '::error::Swift 6.2 or newer is required by KeyboardShortcuts 3.1.0'
+            exit 1
+          }
 
       - name: Build Release
         run: |
@@ -56,6 +69,17 @@ jobs:
             DEVELOPMENT_TEAM= \
             PROVISIONING_PROFILE_SPECIFIER= \
             build
+
+      - name: Verify architecture
+        run: |
+          APP="$RUNNER_TEMP/DerivedData/Build/Products/Release/Maccy.app"
+          test -d "$APP"
+          ARCHS=$(lipo -archs "$APP/Contents/MacOS/Maccy")
+          echo "Maccy architectures: $ARCHS"
+          case " $ARCHS " in
+            *arm64*) ;;
+            *) echo '::error::arm64 slice is missing'; exit 1 ;;
+          esac
 
       # Xcode leaves Sparkle's nested bundles (framework, XPC services,
       # Updater.app) with their upstream identity. With an ad-hoc-signed main

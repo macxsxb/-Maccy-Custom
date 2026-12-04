@@ -110,9 +110,7 @@ where Content: View, Slideout: View {
 
       resizeDivider()
 
-      SlideoutHost(controller: controller) {
-        slideout()
-      }
+      SlideoutHost(controller: controller, content: slideout())
       .environment(\.layoutDirection, .leftToRight)
       .frame(width: controller.effectivePreviewWidth.rounded(), alignment: .leading)
       .fixedSize(horizontal: true, vertical: false)

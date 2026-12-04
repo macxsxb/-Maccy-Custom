@@ -205,15 +205,15 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     let source = DecodedImage(image: image)
     let targetSize = Self.previewImageSize
 
-    let decoded: DecodedImage? = await withCheckedContinuation { continuation in
+    let decoded = await withCheckedContinuation { continuation in
       DispatchQueue.global(qos: .userInitiated).async {
         let resized = source.image.resized(to: targetSize)
-        continuation.resume(returning: resized.map(DecodedImage.init))
+        continuation.resume(returning: DecodedImage(image: resized))
       }
     }
 
     guard !Task.isCancelled else { return }
-    previewImage = decoded?.image
+    previewImage = decoded.image
   }
 
   @MainActor

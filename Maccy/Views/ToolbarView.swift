@@ -75,21 +75,15 @@ struct ToolbarView: View {
   }
 
   private var shouldUnpin: Bool {
-    return appState.navigator.selection.items.allSatisfy { $0.isPinned }
+    return [appState.previewItem].compactMap { $0 }.allSatisfy { $0.isPinned }
   }
 
   private var pinActionDisabled: Bool {
-    return appState.navigator.selection.items.contains { $0.isPinned }
-      && appState.navigator.selection.items.contains { !$0.isPinned }
+    appState.previewItem == nil
   }
 
   private var selectedImageItem: HistoryItemDecorator? {
-    guard appState.navigator.selection.count == 1,
-          let item = appState.navigator.selection.first,
-          item.hasImage else {
-      return nil
-    }
-
+    guard let item = appState.previewItem, item.hasImage else { return nil }
     return item
   }
 
@@ -103,19 +97,18 @@ struct ToolbarView: View {
   }
 
   private var editItemEnabled: Bool {
-    guard appState.navigator.selection.count == 1 else { return false }
-    guard let item = appState.navigator.selection.first else { return false }
+    guard let item = appState.previewItem else { return false }
     return item.hasPlainText || item.hasRichText || item.hasImage
   }
 
   private var editableItem: HistoryItemDecorator? {
     guard editItemEnabled else { return nil }
-    return appState.navigator.selection.first
+    return appState.previewItem
   }
 
   var body: some View {
     HStack {
-      if !appState.navigator.selection.isEmpty {
+      if appState.previewItem != nil {
         Spacer()
 
         if selectedImageItem != nil {
@@ -131,10 +124,10 @@ struct ToolbarView: View {
 
         ToolbarButton {
           withAnimation {
-            appState.togglePin()
+            appState.togglePreviewPin()
           }
         } label: {
-          if (appState.navigator.selection.items.allSatisfy { $0.isPinned }) {
+          if ([appState.previewItem].compactMap { $0 }.allSatisfy { $0.isPinned }) {
             Image(systemName: "pin.slash.fill")
           } else {
             Image(systemName: "pin")
@@ -159,7 +152,7 @@ struct ToolbarView: View {
         .accessibilityIdentifier("edit-item")
 
         ToolbarButton {
-          appState.deleteSelection()
+          appState.deletePreviewItem()
         } label: {
           Image(systemName: "trash")
         }

@@ -50,6 +50,8 @@ class Popup {
   }
 
   private var eventsMonitor: Any?
+  private var lastClickTime: TimeInterval = 0
+  private var lastClickLocation: NSPoint = .zero
 
   private var state: PopupState = .toggle
 
@@ -66,7 +68,7 @@ class Popup {
     guard eventsMonitor == nil else { return }
 
     self.eventsMonitor = NSEvent.addLocalMonitorForEvents(
-      matching: [.flagsChanged, .keyDown],
+      matching: [.flagsChanged, .keyDown, .leftMouseUp],
       handler: handleEvent
     )
   }
@@ -114,8 +116,9 @@ class Popup {
   }
 
   func resize(height: CGFloat) {
+    // The fixed split window is sized only by the user. Updating this cached
+    // height keeps other upstream logic consistent without moving the panel.
     self.height = suitableHeight(for: height)
-    AppState.shared.appDelegate?.panel.verticallyResize(to: preferredHeight(for: self.height))
     needsResize = false
   }
 
@@ -141,9 +144,61 @@ class Popup {
       return handleKeyDown(event)
     case .flagsChanged:
       return handleFlagsChanged(event)
+    case .leftMouseUp:
+      return handleMouseUp(event)
     default:
       return event
     }
+  }
+
+  /// Detects double clicks at the AppKit level. SwiftUI tap gestures are
+  /// rebuilt when the first click changes selection, so they cannot reliably
+  /// recognize the second click of a system double click.
+  private func handleMouseUp(_ event: NSEvent) -> NSEvent? {
+    guard Defaults[.doubleClickToPaste],
+          let panel = AppState.shared.appDelegate?.panel,
+          panel.isPresented,
+          event.window === panel else {
+      return event
+    }
+
+    if panel.firstResponder is NSTextView || panel.firstResponder is NSTextField {
+      lastClickTime = 0
+      return event
+    }
+
+    // Ignore clicks in the fixed preview pane. Only records in the list paste.
+    let split = AppState.shared.split
+    let previewWidth = split.previewWidth(for: panel.frame.width)
+    guard event.locationInWindow.x >= previewWidth else { return event }
+
+    let now = event.timestamp
+    let location = event.locationInWindow
+    let isDoubleClick = now - lastClickTime <= 0.4 &&
+      abs(location.x - lastClickLocation.x) <= 6 &&
+      abs(location.y - lastClickLocation.y) <= 6
+    lastClickTime = now
+    lastClickLocation = location
+    guard isDoubleClick else { return event }
+
+    Task { @MainActor in
+      let state = AppState.shared
+      // Lock the record by stable identifier before any list update can run.
+      guard let current = state.navigator.leadHistoryItem else { return }
+      let lockedID = current.id
+      guard Accessibility.requireAccessibilityPermission() else { return }
+
+      state.popup.close()
+      Clipboard.shared.restoreFocus()
+      guard let locked = state.history.items.first(where: { $0.id == lockedID }) else { return }
+      Clipboard.shared.copy(locked.item, removeFormatting: Defaults[.removeFormattingByDefault])
+      try? await Task.sleep(for: .milliseconds(30))
+      Clipboard.shared.paste()
+      state.history.searchQuery = ""
+    }
+
+    // Consume the second mouse-up so it doesn't issue a redundant selection.
+    return nil
   }
 
   private func handleKeyDown(_ event: NSEvent) -> NSEvent? {

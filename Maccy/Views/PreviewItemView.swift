@@ -1,118 +1,62 @@
 import AppKit
-import KeyboardShortcuts
 import SwiftUI
 
+/// The scrollable body of the preview. The toolbar and metadata footer live in
+/// SplitPreviewView so this content never moves the fixed chrome.
 struct PreviewItemView: View {
-  private static let largeTextThreshold = 1_000
-
   var item: HistoryItemDecorator
 
   @ViewBuilder
-  func previewImage(content: () -> some View) -> some View {
-    content()
-      .aspectRatio(contentMode: .fit)
-      .clipShape(.rect(cornerRadius: 5))
+  private func placeholder(width: CGFloat, height: CGFloat) -> some View {
+    ZStack {
+      Color.gray.opacity(0.15)
+      ProgressView()
+    }
+    .frame(width: width, height: height)
+    .clipShape(.rect(cornerRadius: 5))
+  }
+
+  @ViewBuilder
+  private func imagePreview(image: NSImage?, width: CGFloat, height: CGFloat) -> some View {
+    Group {
+      if let image {
+        Image(nsImage: image)
+          .resizable()
+          .aspectRatio(contentMode: .fit)
+          .frame(width: width, height: height)
+          .clipShape(.rect(cornerRadius: 5))
+      } else {
+        placeholder(width: width, height: height)
+      }
+    }
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
+    Group {
       if item.hasImage {
-        AsyncView<NSImage?, _, _>(id: item.id) {
-          return await item.asyncGetPreviewImage()
-        } content: { image in
-          if let image = image {
-            previewImage {
-              Image(nsImage: image)
-                .resizable()
-            }
-          } else {
-            previewImage {
-              ZStack {
-                Color.gray.opacity(0.3)
-                  .frame(
-                    idealWidth: HistoryItemDecorator.previewImageSize.width,
-                    idealHeight: HistoryItemDecorator.previewImageSize.height
-                  )
-                Image(systemName: "photo.badge.exclamationmark")
-                  .symbolRenderingMode(.multicolor)
-                  .frame(alignment: .center)
-              }
-            }
-          }
-        } placeholder: {
-          previewImage {
-            ZStack {
-              Color.gray.opacity(0.3)
-                .frame(
-                  idealWidth: HistoryItemDecorator.previewImageSize.width,
-                  idealHeight: HistoryItemDecorator.previewImageSize.height
-                )
-              ProgressView()
-                .frame(alignment: .center)
-            }
+        GeometryReader { geometry in
+          AsyncView<NSImage?, _, _>(id: item.id) {
+            await item.asyncGetPreviewImage()
+          } content: { image in
+            imagePreview(image: image, width: geometry.size.width, height: geometry.size.height)
+          } placeholder: {
+            placeholder(width: geometry.size.width, height: geometry.size.height)
           }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+      } else if item.previewText.byteCount >= 1_000 {
+        LargeTextView(text: item.previewText.string)
+          .id("textpreview-\(item.id)")
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else {
-        if item.previewText.byteCount >= Self.largeTextThreshold {
-          LargeTextView(text: item.previewText.string)
-            .id("textpreview-\(item.id)")
-        } else {
-          ScrollView {
-            Text(item.previewText.string)
-              .font(.body)
-              .frame(maxWidth: .infinity, alignment: .leading)
-          }
-          .frame(maxWidth: .infinity)
+        ScrollView {
+          Text(item.previewText.string)
+            .font(.body)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-      }
-
-      Spacer(minLength: 0)
-
-      Divider()
-        .padding(.bottom)
-
-      if let application = item.application {
-        HStack(spacing: 3) {
-          Text("Application", tableName: "PreviewItemView")
-          AppImageView(
-            appImage: item.applicationImage,
-            size: NSSize(width: 11, height: 11)
-          )
-          Text(application)
-        }
-      }
-
-      if item.hasImage, let image = item.item.image {
-        HStack(spacing: 3) {
-          Text("Dimensions", tableName: "PreviewItemView")
-          Text("\(Int(image.pixelSize.width))×\(Int(image.pixelSize.height))")
-        }
-      }
-
-      if item.hasImage, let size = item.imageSize {
-        HStack(spacing: 3) {
-          Text("Size", tableName: "PreviewItemView")
-          Text(size)
-        }
-      }
-
-      HStack(spacing: 3) {
-        Text("FirstCopyTime", tableName: "PreviewItemView")
-        Text(item.item.firstCopiedAt, style: .date)
-        Text(item.item.firstCopiedAt, style: .time)
-      }
-
-      HStack(spacing: 3) {
-        Text("LastCopyTime", tableName: "PreviewItemView")
-        Text(item.item.lastCopiedAt, style: .date)
-        Text(item.item.lastCopiedAt, style: .time)
-      }
-
-      HStack(spacing: 3) {
-        Text("NumberOfCopies", tableName: "PreviewItemView")
-        Text(String(item.item.numberOfCopies))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
     }
-    .controlSize(.small)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
   }
 }

@@ -31,13 +31,12 @@ struct HistoryItemView: View {
   }
 
   private func performSelect() {
+    // A click updates the selection and preview only. Paste is exclusively
+    // handled by the AppKit double-click monitor with a locked record ID.
     if NSEvent.modifierFlags.contains(.command) && appState.multiSelectionEnabled {
       appState.navigator.addToSelection(item: item)
     } else {
-      let flags = NSEvent.ModifierFlags.currentModifierFlags
-      Task {
-        appState.history.select(item, flags: flags)
-      }
+      appState.navigator.select(item: item)
     }
   }
 

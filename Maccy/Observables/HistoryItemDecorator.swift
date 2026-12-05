@@ -1,4 +1,4 @@
-import AppKit.NSWorkspace
+import AppKit
 import Defaults
 import Foundation
 import Observation
@@ -41,12 +41,13 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     return url.deletingPathExtension().lastPathComponent
   }
 
-  var hasImage: Bool { item.image != nil }
+  var hasImage: Bool { item.image != nil || item.localImageFileURL != nil }
   var hasFileURLs: Bool { !item.fileURLs.isEmpty }
   var hasPlainText: Bool { item.text != nil }
   var hasRichText: Bool { item.rtf != nil || item.html != nil }
 
   var previewImageGenerationTask: Task<(), Error>?
+  private var previewDecodeGeneration = 0
   var thumbnailImageGenerationTask: Task<(), Error>?
   var previewImage: NSImage?
   private(set) var previewText = SizedString("")
@@ -54,9 +55,17 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   var applicationImage: ApplicationImage
 
   @ObservationIgnored
-  private(set) lazy var imageSize: String? = item.imageData.map {
-    ByteCountFormatter.string(fromByteCount: Int64($0.count), countStyle: .file)
-  }
+  private(set) lazy var imageSize: String? = {
+    if let data = item.imageData {
+      return ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file)
+    }
+    if let url = item.localImageFileURL,
+       let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+       let size = attributes[.size] as? NSNumber {
+      return ByteCountFormatter.string(fromByteCount: size.int64Value, countStyle: .file)
+    }
+    return nil
+  }()
 
   // 10k characters seems to be more than enough on large displays
   var text: String { previewText.string.shortened(to: 10_000) }
@@ -126,7 +135,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
 
   @MainActor
   func ensureThumbnailImage() {
-    guard item.image != nil else {
+    guard hasImage else {
       return
     }
     guard thumbnailImage == nil else {
@@ -142,7 +151,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
 
   @MainActor
   func ensurePreviewImage() {
-    guard item.image != nil else {
+    guard hasImage else {
       return
     }
     guard previewImage == nil else {
@@ -179,18 +188,26 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
 
   @MainActor
   private func generateThumbnailImage() {
-    guard let image = item.image else {
-      return
-    }
-    thumbnailImage = image.resized(to: HistoryItemDecorator.thumbnailImageSize)
+    guard let source = imageSource else { return }
+    let decoded = await ImageDecodePipeline.decode(source, to: Self.thumbnailImageSize)
+    guard let decoded else { return }
+    thumbnailImage = NSImage(cgImage: decoded.cgImage, size: decoded.displaySize)
   }
 
   @MainActor
   private func generatePreviewImage() {
-    guard let image = item.image else {
-      return
-    }
-    previewImage = image.resized(to: HistoryItemDecorator.previewImageSize)
+    guard let source = imageSource else { return }
+    previewDecodeGeneration += 1
+    let generation = previewDecodeGeneration
+    let decoded = await ImageDecodePipeline.decode(source, to: Self.previewImageSize)
+    guard generation == previewDecodeGeneration, let decoded else { return }
+    previewImage = NSImage(cgImage: decoded.cgImage, size: decoded.displaySize)
+  }
+
+  private var imageSource: ImageSource? {
+    if let data = item.imageData { return .data(data) }
+    if let url = item.localImageFileURL { return .file(url) }
+    return nil
   }
 
   @MainActor
@@ -262,5 +279,58 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
         self?.synchronizeItemText()
       }
     }
+  }
+}
+
+
+private struct DecodedImage: @unchecked Sendable {
+  let cgImage: CGImage
+  let displaySize: NSSize
+}
+
+private enum ImageSource: @unchecked Sendable {
+  case data(Data)
+  case file(URL)
+}
+
+/// Decodes image data or a Finder image file off the main thread, preserving
+/// the source aspect ratio and applying a single scale to fit the target size.
+private enum ImageDecodePipeline {
+  static func decode(_ source: ImageSource, to size: NSSize) async -> DecodedImage? {
+    await Task.detached(priority: .utility) {
+      let data: Data?
+      switch source {
+      case .data(let value): data = value
+      case .file(let url): data = try? Data(contentsOf: url)
+      }
+      guard let data,
+            let image = NSImage(data: data),
+            let bitmap = NSBitmapImageRep(data: data),
+            let sourceImage = bitmap.cgImage else { return nil }
+
+      let sourceSize = image.size
+      guard sourceSize.width > 0, sourceSize.height > 0 else { return nil }
+      let scale = min(size.width / sourceSize.width, size.height / sourceSize.height, 1)
+      let pixelWidth = max(1, Int((sourceSize.width * scale).rounded()))
+      let pixelHeight = max(1, Int((sourceSize.height * scale).rounded()))
+      let colorSpace = sourceImage.colorSpace ?? CGColorSpaceCreateDeviceRGB()
+      guard let context = CGContext(
+        data: nil,
+        width: pixelWidth,
+        height: pixelHeight,
+        bitsPerComponent: 8,
+        bytesPerRow: 0,
+        space: colorSpace,
+        bitmapInfo: sourceImage.bitmapInfo
+      ) else { return nil }
+
+      context.interpolationQuality = .high
+      context.draw(sourceImage, in: CGRect(x: 0, y: 0, width: pixelWidth, height: pixelHeight))
+      guard let cgImage = context.makeImage() else { return nil }
+      return DecodedImage(
+        cgImage: cgImage,
+        displaySize: NSSize(width: pixelWidth, height: pixelHeight)
+      )
+    }.value
   }
 }

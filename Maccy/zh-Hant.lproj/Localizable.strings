@@ -30,3 +30,10 @@
 "history_item_image_accessibility_label_no_app" = "影像，%d×%d";
 "history_item_image_accessibility_generic" = "影像";
 "toolbar_remove_paste_stack_action" = "停止貼上堆疊";
+"history_group_today" = "今天";
+"history_group_yesterday" = "昨天";
+"preview_empty" = "沒有可預覽的複製記錄";
+"accessibility_alert_message" = "Maccy 需要輔助使用權限才能貼上。";
+"accessibility_alert_comment" = "請在「系統設定 → 隱私權與安全性 → 輔助使用」中啟用 Maccy，然後重試。";
+"accessibility_alert_deny" = "取消";
+"accessibility_alert_open" = "開啟系統設定";

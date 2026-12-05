@@ -18,34 +18,33 @@ struct ContentView: View {
 
       KeyHandlingView(searchQuery: $appState.history.searchQuery, searchFocused: $searchFocused) {
         VStack(spacing: 0) {
-          SlideoutView(controller: appState.preview) {
-            HeaderView(
-              controller: appState.preview,
-              searchFocused: $searchFocused
-            )
+          SplitPreviewContainer {
+            SplitPreviewView()
+          } list: {
+            VStack(spacing: 0) {
+              HeaderView(searchFocused: $searchFocused)
 
-            VStack(alignment: .leading, spacing: 0) {
-              HistoryListView(
-                searchQuery: $appState.history.searchQuery,
-                searchFocused: $searchFocused
+              VStack(alignment: .leading, spacing: 0) {
+                HistoryListView(
+                  searchQuery: $appState.history.searchQuery,
+                  searchFocused: $searchFocused
+                )
+
+                FooterView(footer: appState.footer)
+              }
+              .animation(.default.speed(3), value: appState.history.items)
+              .animation(
+                .default.speed(3),
+                value: appState.history.pasteStack?.id
               )
-
-              FooterView(footer: appState.footer)
+              .padding(.horizontal, Popup.horizontalPadding)
+              .onAppear {
+                searchFocused = true
+              }
+              .onMouseMove {
+                appState.navigator.isKeyboardNavigating = false
+              }
             }
-            .animation(.default.speed(3), value: appState.history.items)
-            .animation(
-              .default.speed(3),
-              value: appState.history.pasteStack?.id
-            )
-            .padding(.horizontal, Popup.horizontalPadding)
-            .onAppear {
-              searchFocused = true
-            }
-            .onMouseMove {
-              appState.navigator.isKeyboardNavigating = false
-            }
-          } slideout: {
-            SlideoutContentView()
           }
           .frame(minHeight: 0)
           .layoutPriority(1)

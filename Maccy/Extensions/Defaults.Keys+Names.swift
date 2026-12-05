@@ -76,4 +76,6 @@ nonisolated extension Defaults.Keys {
   static let showApplicationIcons = Key<Bool>("showApplicationIcons", default: false, suite: preferencesSuite)
   static let showHexColorSwatch = Key<Bool>("showHexColorSwatch", default: true, suite: preferencesSuite)
   static let previewWidth = Key<CGFloat>("previewWidth", default: 400, suite: preferencesSuite)
+  static let doubleClickToPaste = Key<Bool>("doubleClickToPaste", default: true, suite: preferencesSuite)
+  static let splitPreviewRatio = Key<CGFloat>("splitPreviewRatio", default: 0.42, suite: preferencesSuite)
 }

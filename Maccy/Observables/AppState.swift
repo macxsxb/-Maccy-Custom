@@ -16,10 +16,19 @@ class AppState: Sendable {
   var footer: Footer
   var navigator: NavigationManager
   var preview: SlideoutController
+  let split = SplitViewController()
 
   var isEditingItem: Bool = false
   var suppressPopupAutoClose: Bool {
     return navigator.isDragAndDropInProgress || isEditingItem
+  }
+
+  /// The item shown in the fixed preview. It is resolved through a stable
+  /// identifier so toolbar actions cannot drift to a different record while
+  /// the list or images are updating.
+  var previewItem: HistoryItemDecorator? {
+    guard let id = navigator.leadHistoryItem?.id else { return nil }
+    return history.items.first { $0.id == id }
   }
 
   var searchVisible: Bool {
@@ -75,6 +84,24 @@ class AppState: Sendable {
     } else {
       Clipboard.shared.copyInMaccy(history.searchQuery)
       history.searchQuery = ""
+    }
+  }
+
+  @MainActor
+  func togglePreviewPin() {
+    guard let item = previewItem else { return }
+    withTransaction(Transaction()) {
+      history.togglePin(item)
+    }
+  }
+
+  @MainActor
+  func deletePreviewItem() {
+    guard let item = previewItem else { return }
+    let next = history.nearestVisible(to: item) { $0 != item }
+    withTransaction(Transaction()) {
+      history.delete(item)
+      navigator.select(item: next)
     }
   }
 

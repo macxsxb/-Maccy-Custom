@@ -100,8 +100,18 @@ struct HistoryListView: View {
 
     ScrollView {
       ScrollViewReader { proxy in
-        MultipleSelectionListView(items: unpinnedItems) { previous, item, next, index in
-          HistoryItemView(item: item, previous: previous, next: next, index: index)
+        // One flat lazy stack: date headers are display-only rows and never
+        // participate in selection, shortcuts or VoiceOver navigation.
+        LazyVStack(spacing: 0) {
+          ForEach(appState.history.groupedRows) { row in
+            switch row {
+            case .header(_, let title, let first):
+              HistorySectionHeaderView(title: title)
+                .padding(.top, first ? 0 : 12)
+            case .item(let previous, let item, let next, let index):
+              HistoryItemView(item: item, previous: previous, next: next, index: index)
+            }
+          }
         }
         .padding(.top, scrollTopPadding)
         .padding(.bottom, scrollBottomPadding)

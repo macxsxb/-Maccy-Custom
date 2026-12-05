@@ -175,6 +175,7 @@ class HistoryItem {
   }
 
   var imageData: Data? {
+    guard !localImageFileURLReadsFile else { return nil }
     var data: Data?
     data = contentData(Self.imageTypes)
     if data == nil, universalClipboardImage, let url = fileURLs.first {
@@ -183,6 +184,20 @@ class HistoryItem {
 
     return data
   }
+
+  /// A locally copied image file (for example from Finder) is previewed by
+  /// reading the file itself, while its pasteboard representation stays intact.
+  var localImageFileURL: URL? {
+    if universalClipboardImage { return fileURLs.first }
+    guard contentData(Self.imageTypes) == nil else { return nil }
+    return fileURLs.first { Self.imageFileExtensions.contains($0.pathExtension.lowercased()) }
+  }
+
+  private var localImageFileURLReadsFile: Bool {
+    localImageFileURL != nil && !universalClipboardImage
+  }
+
+  private static let imageFileExtensions: Set<String> = ["png", "jpg", "jpeg", "tiff", "tif", "heic", "gif", "bmp"]
 
   var image: NSImage? {
     if let img = cachedDecodedImage {

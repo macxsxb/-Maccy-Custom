@@ -37,7 +37,25 @@ class Clipboard {
   private var enabledTypes: Set<NSPasteboard.PasteboardType> { Defaults[.enabledPasteboardTypes] }
   private var disabledTypes: Set<NSPasteboard.PasteboardType> { supportedTypes.subtracting(enabledTypes) }
 
-  private var sourceApp: NSRunningApplication? { NSWorkspace.shared.frontmostApplication }
+  private var focusContext: FocusContext?
+  private var sourceApp: NSRunningApplication? {
+    focusContext?.application ?? NSWorkspace.shared.frontmostApplication
+  }
+
+  /// Called before the nonactivating panel becomes key so records copied from
+  /// the original app keep their true source, and double-click paste can
+  /// restore that app and its focused text field.
+  @MainActor
+  func rememberFocus() {
+    focusContext = Accessibility.captureFocus()
+  }
+
+  @MainActor
+  func restoreFocus() {
+    guard let focusContext else { return }
+    Accessibility.restoreFocus(focusContext)
+    self.focusContext = nil
+  }
 
   init() {
     changeCount = pasteboard.changeCount

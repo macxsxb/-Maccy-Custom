@@ -23,3 +23,10 @@
 "history_item_image_accessibility_label_no_app" = "Image, %dx%d";
 "history_item_image_accessibility_generic" = "Image";
 "toolbar_remove_paste_stack_action" = "Stop paste stack";
+"history_group_today" = "Today";
+"history_group_yesterday" = "Yesterday";
+"preview_empty" = "No copied item to preview";
+"accessibility_alert_message" = "Maccy needs Accessibility permission to paste.";
+"accessibility_alert_comment" = "Enable Maccy under System Settings → Privacy & Security → Accessibility, then try again.";
+"accessibility_alert_deny" = "Cancel";
+"accessibility_alert_open" = "Open System Settings";

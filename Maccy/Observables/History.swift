@@ -29,6 +29,53 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   var unpinnedItems: [HistoryItemDecorator] {
     searchQuery.isEmpty ? allUnpinnedItems : filteredUnpinnedItems
   }
+
+  /// Flat, lazily rendered rows with non-interactive date headers. The result
+  /// is cached so hover and selection updates never regroup the whole history.
+  var groupedRows: [HistoryDateRow] {
+    let items = unpinnedItems
+    let key = items.map { $0.id.uuidString }.joined(separator: ",")
+    let day = HistoryDateGroup.key(for: Date())
+    if cachedGroupedRowKey == key, cachedGroupedRowDay == day {
+      return cachedGroupedRows
+    }
+
+    var rows: [HistoryDateRow] = []
+    rows.reserveCapacity(items.count + 8)
+    var groups: [(key: String, title: String, items: [HistoryItemDecorator])] = []
+    var groupIndices: [String: Int] = [:]
+
+    for item in items {
+      let date = item.item.lastCopiedAt
+      let groupKey = HistoryDateGroup.key(for: date)
+      if let index = groupIndices[groupKey] {
+        groups[index].items.append(item)
+      } else {
+        groupIndices[groupKey] = groups.count
+        groups.append((groupKey, HistoryDateGroup.label(for: date), [item]))
+      }
+    }
+
+    for (sectionIndex, section) in groups.enumerated() {
+      rows.append(.header(key: section.key, title: section.title, first: sectionIndex == 0))
+      let sectionItems = section.items
+      for (index, item) in sectionItems.enumerated() {
+        rows.append(
+          .item(
+            previous: index > 0 ? sectionItems[index - 1] : nil,
+            current: item,
+            next: index < sectionItems.count - 1 ? sectionItems[index + 1] : nil,
+            index: index
+          )
+        )
+      }
+    }
+
+    cachedGroupedRowKey = key
+    cachedGroupedRowDay = day
+    cachedGroupedRows = rows
+    return rows
+  }
   var availablePins: [String] { pinManager.availablePins }
 
   var firstPinnedItem: HistoryItemDecorator? { pinnedItems.first }
@@ -79,6 +126,9 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @ObservationIgnored
   private var sessionLog: [Int: HistoryItem] = [:]
+  @ObservationIgnored private var cachedGroupedRows: [HistoryDateRow] = []
+  @ObservationIgnored private var cachedGroupedRowKey: String = ""
+  @ObservationIgnored private var cachedGroupedRowDay: String = ""
 
 #if DEBUG
   static let isRunningUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil

@@ -61,8 +61,10 @@ class Popup {
   // because Maccy is not active when the gesture happens.
   private var optionMonitor: Any?
   private var lastOptionDownTime: TimeInterval = 0
-  private static let optionKeyCodes: Set<Int64> = [49, 61] // left and right Option
-  private static let doubleOptionInterval: TimeInterval = 0.35
+  // Only the left Option key (keyCode 49) summons Maccy. The right Option
+  // (keyCode 61) is intentionally ignored.
+  private static let optionKeyCodes: Set<Int64> = [49]
+  private static let doubleOptionInterval: TimeInterval = 0.6
 
   private var state: PopupState = .toggle
 
@@ -119,10 +121,12 @@ class Popup {
     // Only react when Option is being pressed down, not when it is released.
     let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
     guard flags.contains(.option) else { return }
+    // Caps Lock is deliberately not treated as an "other" modifier: many
+    // users keep it on (or use it to switch input methods), and rejecting it
+    // made the double-Option gesture silently fail. ⌥⇧/⌥⌘/⌥⌃ stay excluded.
     let hasOtherModifiers = flags.contains(.command) ||
       flags.contains(.control) ||
-      flags.contains(.shift) ||
-      flags.contains(.capsLock)
+      flags.contains(.shift)
     guard !hasOtherModifiers else {
       lastOptionDownTime = 0
       return

@@ -98,7 +98,8 @@ struct SplitPreviewView: View {
               .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
           }
-          .frame(width: viewport.size.width, minHeight: viewport.size.height, alignment: .topLeading)
+          .frame(width: viewport.size.width, alignment: .topLeading)
+          .frame(minHeight: viewport.size.height)
           .padding(.horizontal, 10)
           .padding(.vertical, 8)
         }

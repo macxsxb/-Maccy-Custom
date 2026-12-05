@@ -145,7 +145,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
       return
     }
     thumbnailImageGenerationTask = Task { [weak self] in
-      self?.generateThumbnailImage()
+      await self?.generateThumbnailImage()
     }
   }
 
@@ -161,7 +161,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
       return
     }
     previewImageGenerationTask = Task { [weak self] in
-      self?.generatePreviewImage()
+      await self?.generatePreviewImage()
     }
   }
 

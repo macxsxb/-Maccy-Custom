@@ -315,7 +315,7 @@ private enum ImageDecodePipeline {
         bitsPerComponent: 8,
         bytesPerRow: 0,
         space: colorSpace,
-        bitmapInfo: sourceImage.bitmapInfo
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
       ) else { return nil }
 
       context.interpolationQuality = .high

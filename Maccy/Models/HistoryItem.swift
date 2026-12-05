@@ -174,14 +174,42 @@ class HistoryItem {
     return NSAttributedString(html: data, documentAttributes: nil)
   }
 
-  var imageData: Data? {
-    var data: Data?
-    data = contentData(Self.imageTypes)
-    if data == nil, universalClipboardImage, let url = fileURLs.first {
-      data = try? Data(contentsOf: url)
-    }
+  /// Common on-disk image formats copied as files from Finder. Kept as a plain
+  /// extension set so detection is cheap and never touches the file system on
+  /// the main thread.
+  private static let imageFileExtensions: Set<String> = [
+    "png", "jpg", "jpeg", "tiff", "tif", "heic", "heif", "gif", "bmp", "webp"
+  ]
 
-    return data
+  /// Image bytes embedded in the pasteboard itself (png/tiff/jpeg/heic).
+  var embeddedImageData: Data? { contentData(Self.imageTypes) }
+
+  /// First copied file that is an image. This makes "Copy Image File" in Finder
+  /// render a real thumbnail/preview instead of a file name or generic icon.
+  var imageFileURL: URL? {
+    fileURLs.first { Self.imageFileExtensions.contains($0.pathExtension.lowercased()) }
+  }
+
+  /// The first URL copied from the universal clipboard when it is an image.
+  private var universalClipboardImageFileURL: URL? {
+    guard universalClipboard, let url = fileURLs.first else { return nil }
+    return Self.imageFileExtensions.contains(url.pathExtension.lowercased()) ? url : nil
+  }
+
+  /// Describes where image bytes live. Disk reads are deferred to a detached
+  /// task by `ImageDecodePipeline` so scrolling never blocks the main thread.
+  var imageSource: ImageSource? {
+    if let data = embeddedImageData { return .embedded(data) }
+    if let url = imageFileURL ?? universalClipboardImageFileURL { return .file(url) }
+    return nil
+  }
+
+  var imageData: Data? {
+    if let data = embeddedImageData { return data }
+    if let url = imageFileURL ?? universalClipboardImageFileURL {
+      return try? Data(contentsOf: url)
+    }
+    return nil
   }
 
   var image: NSImage? {

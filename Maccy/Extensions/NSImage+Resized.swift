@@ -1,6 +1,14 @@
 import AppKit
 import Foundation
 
+/// Where the bytes of an image-backed record live. Embedded data is already in
+/// memory; file URLs have to be read from disk on a background task so that
+/// scrolling and hovering never pay an synchronous I/O cost on the main thread.
+enum ImageSource: Sendable {
+  case embedded(Data)
+  case file(URL)
+}
+
 /// Bounded, thread-safe image cache. NSCache evicts under memory pressure and
 /// honours both a count and a cost limit, so thumbnail/preview memory cannot
 /// grow without bound as the history grows.
@@ -35,6 +43,20 @@ final class BoundedImageCache {
 enum ImageDecodePipeline {
   static let thumbnailCache = BoundedImageCache(countLimit: 240, costLimit: 48 * 1024 * 1024)
   static let previewCache = BoundedImageCache(countLimit: 48, costLimit: 96 * 1024 * 1024)
+
+  /// Resolves image bytes for a source, doing any disk I/O on a detached task.
+  /// Embedded pasteboard data is returned immediately; file URLs are read in
+  /// the background so scrolling over file-backed images stays smooth.
+  static func loadData(for source: ImageSource) async -> Data? {
+    switch source {
+    case .embedded(let data):
+      return data
+    case .file(let url):
+      return await Task.detached(priority: .utility) {
+        try? Data(contentsOf: url, options: [.mappedIfSafe])
+      }.value
+    }
+  }
 
   /// Decodes `data` and draws it scaled to fit `size` (in points, doubled for
   /// Retina by the caller). Returns a Sendable CGImage so no NSImage method is
@@ -76,14 +98,15 @@ enum ImageDecodePipeline {
   /// actor and stored in the cache. Rows pick them up later in `onAppear`
   /// through `ensureThumbnailImage()` without any decode work during a scroll.
   @MainActor
-  static func warmThumbnails(_ entries: [(key: String, data: Data)], to size: NSSize) {
+  static func warmThumbnails(_ entries: [(key: String, source: ImageSource)], to size: NSSize) {
     let pending = entries.filter { thumbnailCache.image(for: $0.key) == nil }
     guard !pending.isEmpty else { return }
     Task.detached(priority: .utility) {
       var decoded: [(String, CGImage)] = []
       decoded.reserveCapacity(pending.count)
       for entry in pending {
-        guard let cg = await decode(entry.data, to: size) else { continue }
+        guard let data = await loadData(for: entry.source),
+              let cg = await decode(data, to: size) else { continue }
         decoded.append((entry.key, cg))
       }
       await MainActor.run {

@@ -55,7 +55,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     return url.deletingPathExtension().lastPathComponent
   }
 
-  var hasImage: Bool { item.image != nil }
+  var hasImage: Bool { item.imageSource != nil }
   var hasFileURLs: Bool { !item.fileURLs.isEmpty }
   var hasPlainText: Bool { item.text != nil }
   var hasRichText: Bool { item.rtf != nil || item.html != nil }
@@ -70,10 +70,20 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   var thumbnailImage: NSImage?
   var applicationImage: ApplicationImage
 
+  /// Byte size shown in previews. For file-backed images it reads only file
+  /// attributes, never the whole file into memory on the main thread.
   @ObservationIgnored
-  private(set) lazy var imageSize: String? = item.imageData.map {
-    ByteCountFormatter.string(fromByteCount: Int64($0.count), countStyle: .file)
-  }
+  private(set) lazy var imageSize: String? = {
+    if let data = item.embeddedImageData {
+      return ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file)
+    }
+    if let url = item.imageFileURL,
+       let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+       let size = attributes[.size] as? NSNumber {
+      return ByteCountFormatter.string(fromByteCount: size.int64Value, countStyle: .file)
+    }
+    return nil
+  }()
 
   // 10k characters seems to be more than enough on large displays
   var text: String { previewText.string.shortened(to: 10_000) }
@@ -100,7 +110,10 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   // Describe the complete item independently of its potentially truncated visual content.
   var accessibilityLabel: String {
     var parts: [String] = []
-    if hasImage, let image = item.image {
+    // Use an already-decoded image when available. For file-backed images this
+    // avoids a synchronous disk read just to build an accessibility string.
+    let decodedImage = thumbnailImage ?? previewImage
+    if hasImage, let image = decodedImage {
       let size = image.pixelSize
       parts.append(
         String(
@@ -143,7 +156,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
 
   @MainActor
   func ensureThumbnailImage() {
-    guard item.imageData != nil else { return }
+    guard let source = item.imageSource else { return }
     if thumbnailImage != nil { return }
     if let cached = ImageDecodePipeline.thumbnailCache.image(for: thumbnailCacheKey) {
       thumbnailImage = cached
@@ -152,14 +165,13 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
 
     thumbnailGeneration += 1
     let generation = thumbnailGeneration
-    let data = item.imageData
     let target = HistoryItemDecorator.thumbnailImageSize
     let key = thumbnailCacheKey
 
-    // Inherits the main actor (self is not Sendable); the expensive decode
-    // itself runs in ImageDecodePipeline's detached task off the main thread.
+    // Inherits the main actor (self is not Sendable); file reads and the
+    // expensive decode both run in ImageDecodePipeline's detached tasks.
     Task { [weak self] in
-      guard let data else { return }
+      guard let data = await ImageDecodePipeline.loadData(for: source) else { return }
       let cgImage = await ImageDecodePipeline.decode(data, to: target)
       guard let self, self.thumbnailGeneration == generation else { return }
       guard let cgImage else { return }
@@ -179,12 +191,13 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
       previewImage = cached
       return cached
     }
-    guard let data = item.imageData else { return nil }
+    guard let source = item.imageSource else { return nil }
 
     previewGeneration += 1
     let generation = previewGeneration
     let target = HistoryItemDecorator.previewImageSize
     let key = previewCacheKey
+    guard let data = await ImageDecodePipeline.loadData(for: source) else { return nil }
     let cgImage = await ImageDecodePipeline.decode(data, to: target)
 
     // Drop stale results and let the caller's AsyncView task cancellation win.
@@ -214,10 +227,10 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   /// returned tuples are plain values, safe to hand to a detached task.
   static func thumbnailWarmupEntries(
     for items: [HistoryItemDecorator]
-  ) -> [(key: String, data: Data)] {
+  ) -> [(key: String, source: ImageSource)] {
     items.compactMap { item in
-      guard let data = item.item.imageData else { return nil }
-      return (item.thumbnailCacheKey, data)
+      guard let source = item.item.imageSource else { return nil }
+      return (item.thumbnailCacheKey, source)
     }
   }
 

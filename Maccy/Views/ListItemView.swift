@@ -33,6 +33,9 @@ struct ListItemView<Title: View, ID: Hashable>: View {
   var selectionId: UUID
   var appIcon: ApplicationImage?
   var image: NSImage?
+  /// Image-backed records reserve a fixed thumbnail slot and always keep their
+  /// text label visible. Non-image records keep the original single-line layout.
+  var isImageItem: Bool = false
   var accessoryImage: NSImage?
   var attributedTitle: AttributedString?
   var shortcuts: [KeyShortcut]
@@ -68,28 +71,57 @@ struct ListItemView<Title: View, ID: Hashable>: View {
       Spacer()
         .frame(width: showIcons ? 5 : 10)
 
-      if let accessoryImage {
-        Image(nsImage: accessoryImage)
-          .resizable()
-          .aspectRatio(contentMode: .fit)
-          .frame(width: Popup.thumbnailBoxWidth / 2, height: Popup.thumbnailBoxHeight)
-          .accessibilityIdentifier("copy-history-item")
-          .accessibilityHidden(true)
-          .padding(.trailing, 5)
-      }
+      if isImageItem {
+        // Fixed-size slot: the loading placeholder and the decoded thumbnail
+        // share the same frame, so nothing jumps when decoding completes.
+        // The image is fitted, preserving its aspect ratio (never stretched).
+        Group {
+          if let image {
+            Image(nsImage: image)
+              .resizable()
+              .aspectRatio(contentMode: .fit)
+          } else {
+            RoundedRectangle(cornerRadius: 3)
+              .fill(Color.gray.opacity(0.25))
+              .overlay {
+                Image(systemName: "photo")
+                  .foregroundStyle(.secondary)
+              }
+          }
+        }
+        .frame(width: Popup.thumbnailSlotWidth, height: Popup.thumbnailSlotHeight)
+        .background(Color.gray.opacity(0.12), in: RoundedRectangle(cornerRadius: 3))
+        .accessibilityHidden(true)
+        .padding(.trailing, 5)
 
-      if let image {
-        Image(nsImage: image)
-          .resizable()
-          .aspectRatio(contentMode: .fit)
-          .frame(width: Popup.thumbnailBoxWidth / 2, height: Popup.thumbnailBoxHeight)
-          .accessibilityIdentifier("copy-history-item")
-          .accessibilityHidden(true)
-          .padding(.trailing, 5)
-      } else {
+        // Keep the file name / OCR description visible next to the thumbnail.
         ListItemTitleView(attributedTitle: attributedTitle, title: title)
           .accessibilityHidden(true)
           .padding(.trailing, 5)
+      } else {
+        if let accessoryImage {
+          Image(nsImage: accessoryImage)
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .frame(width: Popup.thumbnailBoxWidth / 2, height: Popup.thumbnailBoxHeight)
+            .accessibilityIdentifier("copy-history-item")
+            .accessibilityHidden(true)
+            .padding(.trailing, 5)
+        }
+
+        if let image {
+          Image(nsImage: image)
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .frame(width: Popup.thumbnailBoxWidth / 2, height: Popup.thumbnailBoxHeight)
+            .accessibilityIdentifier("copy-history-item")
+            .accessibilityHidden(true)
+            .padding(.trailing, 5)
+        } else {
+          ListItemTitleView(attributedTitle: attributedTitle, title: title)
+            .accessibilityHidden(true)
+            .padding(.trailing, 5)
+        }
       }
 
       Spacer()

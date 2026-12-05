@@ -70,6 +70,10 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     applyRoundedCorners()
   }
 
+  // Explicit (empty) deinit works around a Swift 6.3 -O EarlyPerfInliner crash
+  // on the compiler-synthesized deinit of this NSPanel subclass.
+  deinit {}
+
   private func applyRoundedCorners() {
     let radius = Popup.cornerRadius + Popup.horizontalPadding
 

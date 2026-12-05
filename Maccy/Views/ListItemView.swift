@@ -78,11 +78,11 @@ struct ListItemView<Title: View, ID: Hashable>: View {
       }
 
       if let image {
+        // Upstream Maccy shows the decoded thumbnail at its natural point
+        // size (no forced frame), with 5pt vertical padding setting the row
+        // height. Keep the filename beside it without changing that geometry.
         HStack(spacing: 5) {
           Image(nsImage: image)
-            .resizable()
-            .aspectRatio(contentMode: .fit)
-            .frame(height: Popup.thumbnailBoxHeight)
             .accessibilityIdentifier("copy-history-item")
             .accessibilityHidden(true)
 
@@ -97,6 +97,7 @@ struct ListItemView<Title: View, ID: Hashable>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.trailing, 5)
+        .padding(.vertical, 5)
       } else {
         ListItemTitleView(attributedTitle: attributedTitle, title: title)
           .accessibilityHidden(true)

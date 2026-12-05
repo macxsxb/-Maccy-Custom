@@ -7,7 +7,7 @@ import Sauce
 @Observable
 class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   private static let previewMaxParagraphSize = 10_000
-  private static let thumbnailCacheVersion = 2
+  private static let thumbnailCacheVersion = 3
   private static let previewCacheVersion = 2
   private static let previewTargetBucket: CGFloat = 16
 
@@ -16,7 +16,11 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   }
 
   static var previewImageSize: NSSize { NSScreen.forPopup?.visibleFrame.size ?? NSSize(width: 2048, height: 1536) }
-  static var thumbnailImageSize: NSSize { NSSize(width: 120, height: Popup.thumbnailBoxHeight) }
+  // Match upstream Maccy: fit inside 340pt x the user's imageMaxHeight,
+  // preserving the source aspect ratio and never scaling small images up.
+  static var thumbnailImageSize: NSSize {
+    NSSize(width: 340, height: CGFloat(Defaults[.imageMaxHeight]))
+  }
 
   static var imageScale: CGFloat {
     max(1, NSScreen.forPopup?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 1)
@@ -249,7 +253,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
       source,
       displayTarget: target,
       screenScale: scale,
-      allowUpscaling: true
+      allowUpscaling: false
     )
     guard generation == thumbnailDecodeGeneration, let decoded else { return }
     thumbnailImage = NSImage(cgImage: decoded.cgImage, size: decoded.displaySize)

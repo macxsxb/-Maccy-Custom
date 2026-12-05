@@ -12,6 +12,10 @@ final class SplitViewController {
   static let defaultWindowWidth: CGFloat = 920
   static let defaultPreviewRatio: CGFloat = 0.42
   static let minimumWindowHeight: CGFloat = 360
+  static let dividerWidth: CGFloat = 8
+  // Give the record list ~5% more room than the raw ratio would allocate.
+  // Preview stays fully draggable; the ratio is stored in the inverse space.
+  static let listWidthFactor: CGFloat = 1.05
 
   var previewRatio: CGFloat {
     didSet {
@@ -41,13 +45,23 @@ final class SplitViewController {
   }
 
   func previewWidth(for totalWidth: CGFloat) -> CGFloat {
-    min(max(totalWidth * previewRatio, Self.minimumPreviewWidth), totalWidth - Self.minimumListWidth)
+    let basePreview = min(
+      max(totalWidth * previewRatio, Self.minimumPreviewWidth),
+      totalWidth - Self.minimumListWidth
+    )
+    let baseList = totalWidth - basePreview - Self.dividerWidth
+    let widenedList = baseList * Self.listWidthFactor
+    let preview = totalWidth - Self.dividerWidth - widenedList
+    return min(max(preview, Self.minimumPreviewWidth), totalWidth - Self.minimumListWidth)
   }
 
   func setPreviewWidth(_ width: CGFloat, totalWidth: CGFloat) {
     let maxWidth = max(Self.minimumPreviewWidth, totalWidth - Self.minimumListWidth)
     let clamped = min(max(width, Self.minimumPreviewWidth), maxWidth)
-    previewRatio = clamped / totalWidth
+    let widenedList = totalWidth - clamped - Self.dividerWidth
+    let baseList = widenedList / Self.listWidthFactor
+    let basePreview = totalWidth - Self.dividerWidth - baseList
+    previewRatio = min(max(basePreview / totalWidth, 0.15), 0.8)
   }
 
   /// Places the window so the cursor lands just inside the top of the record

@@ -31,7 +31,7 @@ struct SplitPreviewContainer<Preview: View, List: View>: View {
           Color.gray.opacity(0.001)
           Divider()
         }
-        .frame(width: 8)
+        .frame(width: SplitViewController.dividerWidth)
         .excludeFromWindowMovableByBackground()
         .contentShape(Rectangle())
         .onHover { hovering in

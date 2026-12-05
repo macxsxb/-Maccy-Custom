@@ -57,26 +57,26 @@ class Popup {
   private var lastClickTime: TimeInterval = 0
   private var lastClickLocation: NSPoint = .zero
 
-  // Global monitor for the "double Option" summon shortcut. It must be global
+  // Global monitor for the "double Command" summon shortcut. It must be global
   // because Maccy is not active when the gesture happens.
-  private var optionMonitor: Any?
-  private var lastOptionDownTime: TimeInterval = 0
-  // macOS virtual keycodes: 58 = left Option (kVK_Option), 61 = right Option.
-  // Only the left Option summons Maccy; the right one is intentionally ignored.
-  private static let optionKeyCodes: Set<Int64> = [58]
-  private static let doubleOptionInterval: TimeInterval = 0.6
+  private var commandMonitor: Any?
+  private var lastCommandDownTime: TimeInterval = 0
+  // macOS virtual keycodes: 55 = left Command (kVK_Command), 54 = right Command.
+  // Either Command key toggles Maccy.
+  private static let commandKeyCodes: Set<Int64> = [54, 55]
+  private static let doubleCommandInterval: TimeInterval = 0.6
 
   private var state: PopupState = .toggle
 
   init() {
     KeyboardShortcuts.onKeyDown(for: .popup, action: handleFirstKeyDown)
     initEventsMonitor()
-    initOptionMonitor()
+    initCommandMonitor()
   }
 
   isolated deinit {
       deinitEventsMonitor()
-      deinitOptionMonitor()
+      deinitCommandMonitor()
   }
 
   func initEventsMonitor() {
@@ -94,66 +94,66 @@ class Popup {
     NSEvent.removeMonitor(eventsMonitor)
   }
 
-  func initOptionMonitor() {
-    guard optionMonitor == nil else { return }
+  func initCommandMonitor() {
+    guard commandMonitor == nil else { return }
 
-    // flagsChanged is used instead of keyDown because Option is a modifier key.
+    // flagsChanged is used instead of keyDown because Command is a modifier key.
     // A global monitor is required so the gesture works while another app is active.
-    optionMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.flagsChanged]) { [weak self] event in
-      self?.handleOptionFlagsChanged(event)
+    commandMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.flagsChanged]) { [weak self] event in
+      self?.handleCommandFlagsChanged(event)
     }
   }
 
-  func deinitOptionMonitor() {
-    guard let optionMonitor else { return }
+  func deinitCommandMonitor() {
+    guard let commandMonitor else { return }
 
-    NSEvent.removeMonitor(optionMonitor)
-    self.optionMonitor = nil
+    NSEvent.removeMonitor(commandMonitor)
+    self.commandMonitor = nil
   }
 
   /// Global monitor entry point. When the panel is open it is the key window,
-  /// so follow-up Option events become local instead; see handleFlagsChanged.
-  private func handleOptionFlagsChanged(_ event: NSEvent) {
-    _ = recordDoubleOptionPress(event)
+  /// so follow-up Command events become local instead; see handleFlagsChanged.
+  private func handleCommandFlagsChanged(_ event: NSEvent) {
+    _ = recordDoubleCommandPress(event)
   }
 
   /// Shared double-tap detector used by both the global monitor and the
   /// local event monitor. The first double-press opens the panel, the next
-  /// one closes it. Only a bare left Option press counts.
+  /// one closes it. Only a bare Command press counts.
   @discardableResult
-  private func recordDoubleOptionPress(_ event: NSEvent) -> Bool {
-    guard Defaults[.doubleOptionToOpen] else { return false }
-    guard Self.optionKeyCodes.contains(Int64(event.keyCode)) else { return false }
+  private func recordDoubleCommandPress(_ event: NSEvent) -> Bool {
+    guard Defaults[.doubleCommandToOpen] else { return false }
+    guard Self.commandKeyCodes.contains(Int64(event.keyCode)) else { return false }
 
-    // Only react when Option is being pressed down, not when it is released.
+    // Only react when Command is being pressed down, not when it is released.
     let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-    guard flags.contains(.option) else { return false }
+    guard flags.contains(.command) else { return false }
     // Caps Lock is deliberately not treated as an "other" modifier: many
     // users keep it on (or use it to switch input methods), and rejecting it
-    // made the double-Option gesture silently fail. ⌥⇧/⌥⌘/⌥⌃ stay excluded.
-    let hasOtherModifiers = flags.contains(.command) ||
+    // made the gesture silently fail. ⌘⌥/⌘⌃/⌘⇧ stay excluded.
+    let hasOtherModifiers = flags.contains(.option) ||
       flags.contains(.control) ||
       flags.contains(.shift)
     guard !hasOtherModifiers else {
-      lastOptionDownTime = 0
+      lastCommandDownTime = 0
       return false
     }
 
     let now = event.timestamp
-    if now - lastOptionDownTime <= Self.doubleOptionInterval {
-      lastOptionDownTime = 0
+    if now - lastCommandDownTime <= Self.doubleCommandInterval {
+      lastCommandDownTime = 0
       DispatchQueue.main.async { [weak self] in
-        self?.toggleByDoubleOption()
+        self?.toggleByDoubleCommand()
       }
       return true
     }
 
-    lastOptionDownTime = now
+    lastCommandDownTime = now
     return false
   }
 
-  private func toggleByDoubleOption() {
-    guard Defaults[.doubleOptionToOpen] else { return }
+  private func toggleByDoubleCommand() {
+    guard Defaults[.doubleCommandToOpen] else { return }
     guard !AppState.shared.isEditingItem else { return }
 
     if isClosed() {
@@ -316,9 +316,9 @@ class Popup {
   }
 
   private func handleFlagsChanged(_ event: NSEvent) -> NSEvent? {
-    // Once the panel is key, Option events arrive here instead of the global
+    // Once the panel is key, Command events arrive here instead of the global
     // monitor. Handle the same double-tap gesture so it can also close us.
-    if state == .toggle, recordDoubleOptionPress(event) {
+    if state == .toggle, recordDoubleCommandPress(event) {
       return event
     }
 

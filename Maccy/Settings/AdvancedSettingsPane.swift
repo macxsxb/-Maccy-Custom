@@ -40,9 +40,9 @@ struct AdvancedSettingsPane: View {
 
       Divider()
 
-      Defaults.Toggle(key: .doubleOptionToOpen) {
-        Text("DoubleOptionToOpen", tableName: "AdvancedSettings")
-      }.help(Text("DoubleOptionToOpenTooltip", tableName: "AdvancedSettings"))
+      Defaults.Toggle(key: .doubleCommandToOpen) {
+        Text("DoubleCommandToOpen", tableName: "AdvancedSettings")
+      }.help(Text("DoubleCommandToOpenTooltip", tableName: "AdvancedSettings"))
     }
     .frame(minWidth: 350, maxWidth: 450)
     .padding()

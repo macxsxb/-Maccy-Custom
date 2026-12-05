@@ -26,6 +26,7 @@
 "history_group_today" = "Today";
 "history_group_yesterday" = "Yesterday";
 "preview_empty" = "No copied item to preview";
+"image_name_placeholder" = "Image";
 "accessibility_alert_message" = "Maccy needs Accessibility permission to paste.";
 "accessibility_alert_comment" = "Enable Maccy under System Settings → Privacy & Security → Accessibility, then try again.";
 "accessibility_alert_deny" = "Cancel";

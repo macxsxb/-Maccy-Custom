@@ -185,6 +185,28 @@ class HistoryItem {
     return data
   }
 
+  /// All pasteboard image representations. Preview generation picks the
+  /// highest-resolution one so a small embedded representation is never
+  /// enlarged into a blurry thumbnail.
+  var allImageData: [Data] {
+    guard !localImageFileURLReadsFile else { return [] }
+    let values = allContentData(Self.imageTypes)
+    if !values.isEmpty {
+      return values
+    }
+    if universalClipboardImage, let url = fileURLs.first, let data = try? Data(contentsOf: url) {
+      return [data]
+    }
+    return []
+  }
+
+  var imageFileName: String? {
+    guard let url = localImageFileURL else { return nil }
+    let name = url.lastPathComponent
+    guard !name.isEmpty else { return nil }
+    return name.removingPercentEncoding ?? name
+  }
+
   /// A locally copied image file (for example from Finder) is previewed by
   /// reading the file itself, while its pasteboard representation stays intact.
   var localImageFileURL: URL? {

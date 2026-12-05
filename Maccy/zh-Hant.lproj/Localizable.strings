@@ -33,6 +33,7 @@
 "history_group_today" = "今天";
 "history_group_yesterday" = "昨天";
 "preview_empty" = "沒有可預覽的複製記錄";
+"image_name_placeholder" = "圖片";
 "accessibility_alert_message" = "Maccy 需要輔助使用權限才能貼上。";
 "accessibility_alert_comment" = "請在「系統設定 → 隱私權與安全性 → 輔助使用」中啟用 Maccy，然後重試。";
 "accessibility_alert_deny" = "取消";

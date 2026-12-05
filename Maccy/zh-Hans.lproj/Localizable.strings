@@ -33,6 +33,7 @@
 "history_group_today" = "今天";
 "history_group_yesterday" = "昨天";
 "preview_empty" = "没有可预览的复制记录";
+"image_name_placeholder" = "图片";
 "accessibility_alert_message" = "Maccy 需要辅助功能权限才能执行粘贴。";
 "accessibility_alert_comment" = "请在“系统设置 → 隐私与安全性 → 辅助功能”中启用 Maccy，然后重试。";
 "accessibility_alert_deny" = "取消";

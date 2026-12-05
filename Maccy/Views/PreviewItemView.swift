@@ -37,8 +37,10 @@ struct PreviewItemView: View {
       if item.hasImage {
         let width = availableSize.width > 0 ? availableSize.width : HistoryItemDecorator.previewImageSize.width
         let height = availableSize.height > 0 ? availableSize.height : HistoryItemDecorator.previewImageSize.height
-        AsyncView<NSImage?, _, _>(id: item.id) {
-          await item.asyncGetPreviewImage()
+        let target = HistoryItemDecorator.normalizedPreviewTarget(CGSize(width: width, height: height))
+        let targetSize = CGSize(width: target.width, height: target.height)
+        AsyncView<NSImage?, _, _>(id: "preview-\(item.id)-\(Int(target.width))x\(Int(target.height))") {
+          await item.asyncGetPreviewImage(targetSize: targetSize)
         } content: { image in
           imagePreview(image: image, width: width, height: height)
         } placeholder: {

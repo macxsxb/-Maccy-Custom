@@ -33,6 +33,7 @@ struct ListItemView<Title: View, ID: Hashable>: View {
   var selectionId: UUID
   var appIcon: ApplicationImage?
   var image: NSImage?
+  var imageTitle: String?
   var accessoryImage: NSImage?
   var attributedTitle: AttributedString?
   var shortcuts: [KeyShortcut]
@@ -77,11 +78,23 @@ struct ListItemView<Title: View, ID: Hashable>: View {
       }
 
       if let image {
-        Image(nsImage: image)
-          .accessibilityIdentifier("copy-history-item")
-          .accessibilityHidden(true)
-          .padding(.trailing, 5)
-          .padding(.vertical, 5)
+        HStack(spacing: 5) {
+          Image(nsImage: image)
+            .accessibilityIdentifier("copy-history-item")
+            .accessibilityHidden(true)
+
+          if let imageTitle {
+            Text(verbatim: imageTitle)
+              .font(.body)
+              .lineLimit(1)
+              .truncationMode(.middle)
+              .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+              .accessibilityHidden(true)
+          }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.trailing, 5)
+        .padding(.vertical, 5)
       } else {
         ListItemTitleView(attributedTitle: attributedTitle, title: title)
           .accessibilityHidden(true)

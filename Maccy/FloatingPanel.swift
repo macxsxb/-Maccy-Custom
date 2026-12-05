@@ -39,7 +39,13 @@ struct PasteTarget {
     application.activate(options: [])
 
     if let focusedElement {
-      if AXUIElementIsAttributeSettable(focusedElement, kAXFocusedAttribute as CFString, nil) {
+      var settable = DarwinBoolean(false)
+      let check = AXUIElementIsAttributeSettable(
+        focusedElement,
+        kAXFocusedAttribute as CFString,
+        &settable
+      )
+      if check == .success && settable.boolValue {
         AXUIElementSetAttributeValue(focusedElement, kAXFocusedAttribute as CFString, focusedElement)
       } else {
         AXUIElementPerformAction(focusedElement, kAXRaiseAction as CFString)

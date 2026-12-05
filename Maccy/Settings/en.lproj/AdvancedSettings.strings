@@ -4,6 +4,8 @@
 "TurnOffShellScript" = "defaults write org.p0deje.Maccy ignoreEvents true\n# copy data\ndefaults write org.p0deje.Maccy ignoreEvents false";
 "TurnOffViaMenuIconDescription" = "You can also click the menu icon with ⌥ pressed.\nTo ignore only the next copy, click with ⌥⇧.";
 "TurnOffNextShellScript" = "defaults write org.p0deje.Maccy ignoreOnlyNextEvent true\n# copy data";
+"DoubleOptionToOpen" = "Open with double Option key";
+"DoubleOptionToOpenTooltip" = "Press the Option key twice quickly to open Maccy from any app.";
 "ClearHistoryOnQuit" = "Clear history on quit";
 "ClearHistoryOnQuitTooltip" = "Automatically remove all unpinned items before quitting the application.";
 "ClearSystemClipboard" = "Clear the system clipboard too";

@@ -57,15 +57,24 @@ class Popup {
   private var lastClickTime: TimeInterval = 0
   private var lastClickLocation: NSPoint = .zero
 
+  // Global monitor for the "double Option" summon shortcut. It must be global
+  // because Maccy is not active when the gesture happens.
+  private var optionMonitor: Any?
+  private var lastOptionDownTime: TimeInterval = 0
+  private static let optionKeyCodes: Set<Int64> = [49, 61] // left and right Option
+  private static let doubleOptionInterval: TimeInterval = 0.35
+
   private var state: PopupState = .toggle
 
   init() {
     KeyboardShortcuts.onKeyDown(for: .popup, action: handleFirstKeyDown)
     initEventsMonitor()
+    initOptionMonitor()
   }
 
   isolated deinit {
       deinitEventsMonitor()
+      deinitOptionMonitor()
   }
 
   func initEventsMonitor() {
@@ -81,6 +90,60 @@ class Popup {
     guard let eventsMonitor else { return }
 
     NSEvent.removeMonitor(eventsMonitor)
+  }
+
+  func initOptionMonitor() {
+    guard optionMonitor == nil else { return }
+
+    // flagsChanged is used instead of keyDown because Option is a modifier key.
+    // A global monitor is required so the gesture works while another app is active.
+    optionMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.flagsChanged]) { [weak self] event in
+      self?.handleOptionFlagsChanged(event)
+    }
+  }
+
+  func deinitOptionMonitor() {
+    guard let optionMonitor else { return }
+
+    NSEvent.removeMonitor(optionMonitor)
+    self.optionMonitor = nil
+  }
+
+  /// Opens Maccy when Option is pressed twice within a short interval.
+  /// Only a bare Option press counts: pressing Option together with other
+  /// modifiers resets the sequence, so ⌥P/⌥⌫ and similar shortcuts are safe.
+  private func handleOptionFlagsChanged(_ event: NSEvent) {
+    guard Defaults[.doubleOptionToOpen] else { return }
+    guard Self.optionKeyCodes.contains(Int64(event.keyCode)) else { return }
+
+    // Only react when Option is being pressed down, not when it is released.
+    let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+    guard flags.contains(.option) else { return }
+    let hasOtherModifiers = flags.contains(.command) ||
+      flags.contains(.control) ||
+      flags.contains(.shift) ||
+      flags.contains(.capsLock)
+    guard !hasOtherModifiers else {
+      lastOptionDownTime = 0
+      return
+    }
+
+    let now = event.timestamp
+    if now - lastOptionDownTime <= Self.doubleOptionInterval {
+      lastOptionDownTime = 0
+      DispatchQueue.main.async { [weak self] in
+        self?.openByDoubleOption()
+      }
+    } else {
+      lastOptionDownTime = now
+    }
+  }
+
+  private func openByDoubleOption() {
+    guard Defaults[.doubleOptionToOpen] else { return }
+    guard !AppState.shared.isEditingItem else { return }
+    guard isClosed() else { return }
+    open(height: height)
   }
 
   func open(height: CGFloat, at popupPosition: PopupPosition = Defaults[.popupPosition]) {

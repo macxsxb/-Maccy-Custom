@@ -1,4 +1,54 @@
-import AppKit.NSImage
+import AppKit
+import Foundation
+
+/// NSImage is not Sendable, but a decoded image is immutable once produced and
+/// safe to move back to the main actor. This wrapper only crosses actor bounds.
+struct SendableNSImage: @unchecked Sendable {
+  let image: NSImage
+}
+
+/// Bounded, thread-safe image cache. NSCache evicts under memory pressure and
+/// honours both a count and a cost limit, so thumbnail/preview memory cannot
+/// grow without bound as the history grows.
+final class BoundedImageCache {
+  private let cache = NSCache<NSString, NSImage>()
+
+  init(countLimit: Int, costLimit: Int) {
+    cache.countLimit = countLimit
+    cache.totalCostLimit = costLimit
+  }
+
+  func image(for key: String) -> NSImage? {
+    cache.object(forKey: key as NSString)
+  }
+
+  func store(_ image: NSImage, for key: String) {
+    cache.setObject(image, forKey: key as NSString, cost: 1)
+  }
+
+  func remove(for key: String) {
+    cache.removeObject(forKey: key as NSString)
+  }
+
+  func removeAll() {
+    cache.removeAllObjects()
+  }
+}
+
+/// Decodes and resizes image data off the main thread. Each call runs in a
+/// detached task so scrolling and hover never wait on image decoding. Request
+/// cancellation is honoured by callers via `Task.isCancelled` / generation ids.
+enum ImageDecodePipeline {
+  static let thumbnailCache = BoundedImageCache(countLimit: 240, costLimit: 48 * 1024 * 1024)
+  static let previewCache = BoundedImageCache(countLimit: 48, costLimit: 96 * 1024 * 1024)
+
+  static func decode(_ data: Data, to size: NSSize) async -> SendableNSImage? {
+    await Task.detached(priority: .userInitiated) {
+      guard let source = NSImage(data: data) else { return nil }
+      return SendableNSImage(image: source.resized(to: size))
+    }.value
+  }
+}
 
 // Based on https://stackoverflow.com/questions/73062803/resizing-nsimage-keeping-aspect-ratio-reducing-the-image-size-while-trying-to-sc.
 extension NSImage {

@@ -120,6 +120,23 @@ private struct FixedPreviewView<Content: View>: View {
 
 private struct PreviewPaneView: View {
   @Environment(AppState.self) private var appState
+  @State private var settledItemID: UUID?
+
+  private var candidateItem: HistoryItemDecorator? { appState.toolbarItems.first }
+
+  /// Hover changes the candidate on every row crossed while scrolling. Debounce
+  /// which record actually rebuilds the preview so fast scrolls coalesce into a
+  /// single update for the record under the pointer at rest. `.task(id:)` also
+  /// cancels a pending settle when a newer id arrives, so stale content is
+  /// never queued. The first frame still uses the candidate for zero delay.
+  private var previewItem: HistoryItemDecorator? {
+    guard let candidateItem else { return nil }
+    if let settledItemID,
+       let settled = appState.history.items.first(where: { $0.id == settledItemID }) {
+      return settled
+    }
+    return candidateItem
+  }
 
   var body: some View {
     VStack(spacing: 0) {
@@ -131,7 +148,7 @@ private struct PreviewPaneView: View {
 
       ScrollView {
         Group {
-          if let item = appState.toolbarItems.first {
+          if let item = previewItem {
             PreviewItemView(item: item)
               .id(item.id)
           } else if let pasteStack = appState.history.pasteStack,
@@ -149,6 +166,15 @@ private struct PreviewPaneView: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .excludeFromWindowMovableByBackground()
+    .task(id: candidateItem?.id) {
+      guard let id = candidateItem?.id else {
+        settledItemID = nil
+        return
+      }
+      try? await Task.sleep(for: .milliseconds(45))
+      guard !Task.isCancelled else { return }
+      settledItemID = id
+    }
   }
 }
 

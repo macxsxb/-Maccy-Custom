@@ -111,40 +111,66 @@ struct HistoryListView: View {
     }
   }
 
+  /// Groups are computed once per data change and reused across hover-driven
+  /// body reevaluations. The signature covers ordering, membership and the
+  /// timestamps that decide date buckets, so a scroll or hover never rebuilds
+  /// the dictionary, re-sorts groups or recomputes every header.
+  private final class RowsCache {
+    private var signature: [String] = []
+    private var cached: [HistoryRow] = []
+
+    func rows(for items: [HistoryItemDecorator]) -> [HistoryRow] {
+      let newSignature = items.map { "\($0.id.uuidString)-\($0.item.lastCopiedAt.timeIntervalSince1970)" }
+      guard newSignature == signature else {
+        signature = newSignature
+        cached = Self.buildRows(from: items)
+        return cached
+      }
+      return cached
+    }
+
+    private static func buildRows(from items: [HistoryItemDecorator]) -> [HistoryRow] {
+      var groups: [HistoryDateGroup: [HistoryItemDecorator]] = [:]
+      var newestDate: [HistoryDateGroup: Date] = [:]
+
+      for item in items {
+        let date = item.item.lastCopiedAt
+        let group = HistoryDateGroup.group(for: date)
+        groups[group, default: []].append(item)
+        newestDate[group] = max(newestDate[group] ?? date, date)
+      }
+
+      let orderedGroups = groups.keys.sorted {
+        (newestDate[$0] ?? .distantPast) > (newestDate[$1] ?? .distantPast)
+      }
+
+      var rows: [HistoryRow] = []
+      rows.reserveCapacity(items.count + orderedGroups.count)
+
+      for (sectionIndex, group) in orderedGroups.enumerated() {
+        guard let items = groups[group], !items.isEmpty else { continue }
+        rows.append(.header(group, extraTopSpacing: sectionIndex > 0))
+
+        for (itemIndex, item) in items.enumerated() {
+          let previous = itemIndex > 0 ? items[itemIndex - 1] : nil
+          let next = itemIndex < items.count - 1 ? items[itemIndex + 1] : nil
+          rows.append(
+            .item(previous: previous, current: item, next: next, index: itemIndex)
+          )
+        }
+      }
+      return rows
+    }
+  }
+
+  @State private var rowsCache = RowsCache()
+
   /// One flat list of headers and records keeps the scroll view lazy. Groups
   /// are created only from records that actually exist, so search results
-  /// never produce empty sections.
+  /// never produce empty sections. Repeated calls with unchanged data return
+  /// the cached array instead of rebuilding it.
   private var dateRows: [HistoryRow] {
-    var groups: [HistoryDateGroup: [HistoryItemDecorator]] = [:]
-    var newestDate: [HistoryDateGroup: Date] = [:]
-
-    for item in unpinnedItems {
-      let date = item.item.lastCopiedAt
-      let group = HistoryDateGroup.group(for: date)
-      groups[group, default: []].append(item)
-      newestDate[group] = max(newestDate[group] ?? date, date)
-    }
-
-    let orderedGroups = groups.keys.sorted {
-      (newestDate[$0] ?? .distantPast) > (newestDate[$1] ?? .distantPast)
-    }
-
-    var rows: [HistoryRow] = []
-    rows.reserveCapacity(unpinnedItems.count + orderedGroups.count)
-
-    for (sectionIndex, group) in orderedGroups.enumerated() {
-      guard let items = groups[group], !items.isEmpty else { continue }
-      rows.append(.header(group, extraTopSpacing: sectionIndex > 0))
-
-      for (itemIndex, item) in items.enumerated() {
-        let previous = itemIndex > 0 ? items[itemIndex - 1] : nil
-        let next = itemIndex < items.count - 1 ? items[itemIndex + 1] : nil
-        rows.append(
-          .item(previous: previous, current: item, next: next, index: itemIndex)
-        )
-      }
-    }
-    return rows
+    rowsCache.rows(for: unpinnedItems)
   }
 
   private var showPinsSeparator: Bool {

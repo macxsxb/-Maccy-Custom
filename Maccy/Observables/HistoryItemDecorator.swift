@@ -12,8 +12,14 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     return lhs.id == rhs.id
   }
 
-  static var previewImageSize: NSSize { NSScreen.forPopup?.visibleFrame.size ?? NSSize(width: 2048, height: 1536) }
-  static var thumbnailImageSize: NSSize { NSSize(width: 340, height: Defaults[.imageMaxHeight]) }
+  /// Preview decoding is capped to the visible preview column, not the screen.
+  static var previewImageSize: NSSize {
+    NSSize(width: Popup.previewWidth * 2, height: Popup.previewDecodeMaxHeight)
+  }
+  /// Thumbnails use a fixed small box so list rows never change height.
+  static var thumbnailImageSize: NSSize {
+    NSSize(width: Popup.thumbnailBoxWidth * 2, height: Popup.thumbnailBoxHeight * 2)
+  }
 
   let id = UUID()
 
@@ -27,7 +33,15 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   }
   var shortcuts: [KeyShortcut] = []
 
-  var application: String? {
+  /// Resolved once and cached. This is read by accessibility labels, the
+  /// preview pane and selection announcements on every hover; resolving the
+  /// app URL each time is needless work.
+  @ObservationIgnored
+  private lazy var cachedApplication: String? = Self.resolveApplication(for: item)
+
+  var application: String? { cachedApplication }
+
+  private static func resolveApplication(for item: HistoryItem) -> String? {
     if item.universalClipboard {
       return "iCloud"
     }
@@ -46,8 +60,11 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   var hasPlainText: Bool { item.text != nil }
   var hasRichText: Bool { item.rtf != nil || item.html != nil }
 
-  var previewImageGenerationTask: Task<(), Error>?
-  var thumbnailImageGenerationTask: Task<(), Error>?
+  /// Monotonic generation counters invalidate in-flight decodes when an item
+  /// is reused, cleaned up, or a newer preview request supersedes an older one.
+  @ObservationIgnored private var previewGeneration: UInt = 0
+  @ObservationIgnored private var thumbnailGeneration: UInt = 0
+
   var previewImage: NSImage?
   private(set) var previewText = SizedString("")
   var thumbnailImage: NSImage?
@@ -126,78 +143,70 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
 
   @MainActor
   func ensureThumbnailImage() {
-    guard item.image != nil else {
+    guard item.imageData != nil else { return }
+    if thumbnailImage != nil { return }
+    if let cached = ImageDecodePipeline.thumbnailCache.image(for: thumbnailCacheKey) {
+      thumbnailImage = cached
       return
     }
-    guard thumbnailImage == nil else {
-      return
-    }
-    guard thumbnailImageGenerationTask == nil else {
-      return
-    }
-    thumbnailImageGenerationTask = Task { [weak self] in
-      self?.generateThumbnailImage()
+
+    thumbnailGeneration += 1
+    let generation = thumbnailGeneration
+    let data = item.imageData
+    let target = HistoryItemDecorator.thumbnailImageSize
+    let key = thumbnailCacheKey
+
+    // Inherits the main actor (self is not Sendable); the expensive decode
+    // itself runs in ImageDecodePipeline's detached task off the main thread.
+    Task { [weak self] in
+      guard let data else { return }
+      let decoded = await ImageDecodePipeline.decode(data, to: target)
+      guard let self, self.thumbnailGeneration == generation else { return }
+      guard let image = decoded?.image else { return }
+      ImageDecodePipeline.thumbnailCache.store(image, for: key)
+      self.thumbnailImage = image
     }
   }
 
-  @MainActor
-  func ensurePreviewImage() {
-    guard item.image != nil else {
-      return
-    }
-    guard previewImage == nil else {
-      return
-    }
-    guard previewImageGenerationTask == nil else {
-      return
-    }
-    previewImageGenerationTask = Task { [weak self] in
-      self?.generatePreviewImage()
-    }
-  }
-
+  /// Resolves the preview image off the main thread and coalesces requests:
+  /// only the newest generation may publish its result, so fast scrolling
+  /// never queues a backlog of stale decodes or shows an old record's image.
   @MainActor
   func asyncGetPreviewImage() async -> NSImage? {
-    if let image = previewImage {
-      return image
+    if let image = previewImage { return image }
+    if let cached = ImageDecodePipeline.previewCache.image(for: previewCacheKey) {
+      previewImage = cached
+      return cached
     }
-    ensurePreviewImage()
-    _ = await previewImageGenerationTask?.result
-    return previewImage
+    guard let data = item.imageData else { return nil }
+
+    previewGeneration += 1
+    let generation = previewGeneration
+    let target = HistoryItemDecorator.previewImageSize
+    let key = previewCacheKey
+    let decoded = await ImageDecodePipeline.decode(data, to: target)
+
+    // Drop stale results and let the caller's AsyncView task cancellation win.
+    guard !Task.isCancelled, previewGeneration == generation else { return nil }
+    guard let image = decoded?.image else { return nil }
+    ImageDecodePipeline.previewCache.store(image, for: key)
+    previewImage = image
+    return image
   }
 
   @MainActor
   func cleanupImages() {
-    thumbnailImageGenerationTask?.cancel()
-    previewImageGenerationTask?.cancel()
-    thumbnailImage?.recache()
-    previewImage?.recache()
+    thumbnailGeneration += 1
+    previewGeneration += 1
+    ImageDecodePipeline.thumbnailCache.remove(for: thumbnailCacheKey)
+    ImageDecodePipeline.previewCache.remove(for: previewCacheKey)
     thumbnailImage = nil
     previewImage = nil
     item.clearDecodedImageCache()
   }
 
-  @MainActor
-  private func generateThumbnailImage() {
-    guard let image = item.image else {
-      return
-    }
-    thumbnailImage = image.resized(to: HistoryItemDecorator.thumbnailImageSize)
-  }
-
-  @MainActor
-  private func generatePreviewImage() {
-    guard let image = item.image else {
-      return
-    }
-    previewImage = image.resized(to: HistoryItemDecorator.previewImageSize)
-  }
-
-  @MainActor
-  func sizeImages() {
-    generatePreviewImage()
-    generateThumbnailImage()
-  }
+  private var thumbnailCacheKey: String { "thumb-\(id.uuidString)" }
+  private var previewCacheKey: String { "preview-\(id.uuidString)" }
 
   func highlight(_ query: String, _ ranges: [Range<String.Index>]) {
     guard !query.isEmpty, !title.isEmpty else {

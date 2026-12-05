@@ -76,7 +76,9 @@ class NavigationManager { // swiftlint:disable:this type_body_length
     if !isKeyboardNavigating && !isMultiSelectInProgress && !isDragAndDropInProgress,
        let hoverSelection = hoverSelectionWhileKeyboardNavigating {
       hoverSelectionWhileKeyboardNavigating = nil
-      select(id: hoverSelection)
+      // Pointer-driven selection must never auto-scroll. Only explicit
+      // keyboard navigation (select(item:)) sets scrollTarget.
+      selectWithoutScrolling(id: hoverSelection)
     }
   }
 

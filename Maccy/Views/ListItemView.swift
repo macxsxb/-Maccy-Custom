@@ -70,18 +70,22 @@ struct ListItemView<Title: View, ID: Hashable>: View {
 
       if let accessoryImage {
         Image(nsImage: accessoryImage)
+          .resizable()
+          .aspectRatio(contentMode: .fit)
+          .frame(width: Popup.thumbnailBoxWidth / 2, height: Popup.thumbnailBoxHeight)
           .accessibilityIdentifier("copy-history-item")
           .accessibilityHidden(true)
           .padding(.trailing, 5)
-          .padding(.vertical, 5)
       }
 
       if let image {
         Image(nsImage: image)
+          .resizable()
+          .aspectRatio(contentMode: .fit)
+          .frame(width: Popup.thumbnailBoxWidth / 2, height: Popup.thumbnailBoxHeight)
           .accessibilityIdentifier("copy-history-item")
           .accessibilityHidden(true)
           .padding(.trailing, 5)
-          .padding(.vertical, 5)
       } else {
         ListItemTitleView(attributedTitle: attributedTitle, title: title)
           .accessibilityHidden(true)

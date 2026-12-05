@@ -54,6 +54,15 @@ class Popup {
     22
   }
 
+  /// Fixed thumbnail box inside a list row. Rows never grow when an image is
+  /// decoded: the image is resized to this exact box and the row keeps
+  /// `itemHeight`, so date headers and neighbouring rows never shift.
+  static let thumbnailBoxHeight: CGFloat = itemHeight - 10
+  static let thumbnailBoxWidth: CGFloat = 160
+  /// Fixed preview decoding limit, matched to the visible preview column
+  /// instead of the full screen, so large images decode quickly and cheaply.
+  static let previewDecodeMaxHeight: CGFloat = 640
+
   var needsResize = false
   var height: CGFloat = 0
   var headerHeight: CGFloat = 0

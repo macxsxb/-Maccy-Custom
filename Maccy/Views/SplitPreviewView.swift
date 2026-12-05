@@ -69,6 +69,7 @@ struct SplitPreviewContainer<Preview: View, List: View>: View {
 
 struct SplitPreviewView: View {
   @Environment(AppState.self) private var appState
+  @State private var footerHeight: CGFloat = 84
 
   var body: some View {
     VStack(spacing: 0) {
@@ -80,10 +81,15 @@ struct SplitPreviewView: View {
       Divider()
 
       GeometryReader { viewport in
+        let bodyWidth = max(1, viewport.size.width - 20)
+        let bodyHeight = max(1, viewport.size.height - footerHeight - 18)
         ScrollView(.vertical) {
           Group {
             if let item = appState.previewItem {
-              PreviewItemView(item: item, availableSize: viewport.size)
+              PreviewItemView(
+                item: item,
+                availableSize: CGSize(width: bodyWidth, height: bodyHeight)
+              )
             } else if let stack = appState.history.pasteStack,
                       appState.navigator.pasteStackSelected {
               PasteStackPreviewView(pasteStack: stack)
@@ -98,8 +104,8 @@ struct SplitPreviewView: View {
               .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
           }
-          .frame(width: viewport.size.width, alignment: .topLeading)
-          .frame(minHeight: viewport.size.height)
+          .frame(maxWidth: .infinity, alignment: .topLeading)
+          .frame(minHeight: bodyHeight)
           .padding(.horizontal, 10)
           .padding(.vertical, 8)
         }
@@ -112,6 +118,7 @@ struct SplitPreviewView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
+        .readHeight($footerHeight)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
   }

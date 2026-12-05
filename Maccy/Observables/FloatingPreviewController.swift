@@ -30,8 +30,9 @@ final class FloatingPreviewController {
   /// Coalesces high-frequency mouse events into at most one pending update.
   private var mouseUpdatePending = false
 
-  /// The panel is created lazily by AppDelegate and assigned here.
-  weak var panel: FloatingPreviewPanel?
+  /// The panel is created once by AppDelegate and retained here. It must be a
+  /// strong reference: the creator does not keep a separate strong reference.
+  var panel: FloatingPreviewPanel?
 
   // MARK: - Lifecycle
 

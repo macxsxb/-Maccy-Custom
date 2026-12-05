@@ -88,7 +88,7 @@ class AppState: Sendable {
   /// per image (the cache lookup in warmThumbnails dedupes subsequent calls).
   @MainActor
   private func warmThumbnailCacheIfNeeded() {
-    let items = history.items
+    let items = Array(history.items)
     guard !items.isEmpty else { return }
     let entries = HistoryItemDecorator.thumbnailWarmupEntries(for: items)
     guard !entries.isEmpty else { return }

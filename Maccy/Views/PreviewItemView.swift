@@ -155,9 +155,11 @@ private struct PreviewInfoView: View {
   }
 
   private func formatted(_ date: Date) -> String {
-    let dateStyle = Date.FormatStyle.dateTime.year(.numeric).month(.numeric).day(.numeric)
-    let timeStyle = Date.FormatStyle.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)
-    return "\(dateStyle.format(date)) \(timeStyle.format(date))"
+    let formatter = DateFormatter()
+    formatter.locale = Locale.current
+    formatter.dateStyle = .short
+    formatter.timeStyle = .short
+    return formatter.string(from: date)
   }
 
   @ViewBuilder

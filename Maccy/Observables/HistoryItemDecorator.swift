@@ -187,7 +187,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   }
 
   @MainActor
-  private func generateThumbnailImage() {
+  private func generateThumbnailImage() async {
     guard let source = imageSource else { return }
     let decoded = await ImageDecodePipeline.decode(source, to: Self.thumbnailImageSize)
     guard let decoded else { return }
@@ -195,7 +195,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   }
 
   @MainActor
-  private func generatePreviewImage() {
+  private func generatePreviewImage() async {
     guard let source = imageSource else { return }
     previewDecodeGeneration += 1
     let generation = previewDecodeGeneration
@@ -208,12 +208,6 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     if let data = item.imageData { return .data(data) }
     if let url = item.localImageFileURL { return .file(url) }
     return nil
-  }
-
-  @MainActor
-  func sizeImages() {
-    generatePreviewImage()
-    generateThumbnailImage()
   }
 
   func highlight(_ query: String, _ ranges: [Range<String.Index>]) {

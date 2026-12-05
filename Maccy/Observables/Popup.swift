@@ -170,7 +170,11 @@ class Popup {
     // Ignore clicks in the fixed preview pane. Only records in the list paste.
     let split = AppState.shared.split
     let previewWidth = split.previewWidth(for: panel.frame.width)
-    guard event.locationInWindow.x >= previewWidth else { return event }
+    let topInset = AppState.shared.popup.headerHeight + 8
+    let bottomInset = AppState.shared.popup.footerHeight + 16
+    guard event.locationInWindow.x >= previewWidth + 4,
+          event.locationInWindow.y <= panel.frame.height - topInset,
+          event.locationInWindow.y >= bottomInset else { return event }
 
     let now = event.timestamp
     let location = event.locationInWindow
@@ -180,6 +184,7 @@ class Popup {
     lastClickTime = now
     lastClickLocation = location
     guard isDoubleClick else { return event }
+    lastClickTime = 0
 
     Task { @MainActor in
       let state = AppState.shared

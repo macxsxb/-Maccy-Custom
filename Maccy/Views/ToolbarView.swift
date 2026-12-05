@@ -82,20 +82,6 @@ struct ToolbarView: View {
     appState.previewItem == nil
   }
 
-  private var selectedImageItem: HistoryItemDecorator? {
-    guard let item = appState.previewItem, item.hasImage else { return nil }
-    return item
-  }
-
-  private var selectedImageText: String? {
-    guard let item = selectedImageItem else {
-      return nil
-    }
-
-    let text = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
-    return text.isEmpty ? nil : item.title
-  }
-
   private var editItemEnabled: Bool {
     guard let item = appState.previewItem else { return false }
     return item.hasPlainText || item.hasRichText || item.hasImage
@@ -110,17 +96,6 @@ struct ToolbarView: View {
     HStack {
       if appState.previewItem != nil {
         Spacer()
-
-        if selectedImageItem != nil {
-          ToolbarButton {
-            guard let selectedImageText else { return }
-            Clipboard.shared.copyInMaccy(selectedImageText)
-          } label: {
-            Image(systemName: "text.viewfinder")
-          }
-          .shortcutKeyHelp(key: "CopyExtractedText", tableName: "PreviewItemView")
-          .disabled(selectedImageText == nil)
-        }
 
         ToolbarButton {
           withAnimation {

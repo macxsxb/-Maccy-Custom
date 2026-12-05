@@ -7,6 +7,11 @@ struct FocusContext: @unchecked Sendable {
 }
 
 enum Accessibility {
+  static func check() {
+    // Kept for upstream paste paths; the explicit permission prompt is only
+    // shown for double-click paste via requireAccessibilityPermission().
+  }
+
   static func captureFocus() -> FocusContext {
     let application = NSWorkspace.shared.frontmostApplication
     var focused: CFTypeRef?
@@ -16,12 +21,15 @@ enum Accessibility {
       kAXFocusedUIElementAttribute as CFString,
       &focused
     )
-    let element: AXUIElement? = status == .success ? (focused as? AXUIElement) : nil
+    var element: AXUIElement?
+    if status == .success, let focused {
+      element = unsafeBitCast(focused, to: AXUIElement.self)
+    }
     return FocusContext(application: application, element: element)
   }
 
   static func restoreFocus(_ context: FocusContext) {
-    context.application?.activate(options: [.activateIgnoringOtherApps])
+    context.application?.activate()
     if let element = context.element {
       AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
       AXUIElementPerformAction(element, kAXRaiseAction as CFString)
@@ -35,7 +43,7 @@ enum Accessibility {
   static func requireAccessibilityPermission() -> Bool {
     if AXIsProcessTrusted() { return true }
 
-    let options: NSDictionary = [kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true]
+    let options: NSDictionary = ["AXTrustedCheckOptionPrompt": true]
     _ = AXIsProcessTrustedWithOptions(options)
 
     let alert = NSAlert()

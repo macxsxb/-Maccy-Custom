@@ -6,6 +6,27 @@ import SwiftUI
 private let popupFadeInDuration: TimeInterval = 0.2
 private let popupFadeOutDuration: TimeInterval = 0.18
 
+/// Root hosting view of the panel.
+///
+/// Maccy is an accessory app (LSUIElement) and this is a `.nonactivatingPanel`.
+/// When the panel is shown from a global shortcut, AppKit can still treat the
+/// app as inactive. In that state the first mouse-down is consumed to activate
+/// the app instead of being delivered to the view, so a click made directly on
+/// the preview toolbar (without clicking a list row first) does nothing.
+/// Accepting the first mouse here — on the window's root content view — makes
+/// that very first click reach the SwiftUI button. It does not activate the app
+/// or steal focus from the user's current application.
+private final class PanelHostingView<Content: View>: NSHostingView<Content> {
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+    PreviewToolbarDebug.log("ROOT acceptsFirstMouse -> true")
+    return true
+  }
+
+  // Explicit empty deinit avoids the Swift 6.2/6.3 -O optimizer crash on a
+  // synthesized deinit of an NSView subclass.
+  deinit {}
+}
+
 // An NSPanel subclass that implements floating panel traits.
 // https://stackoverflow.com/questions/46023769/how-to-show-a-window-without-stealing-focus-on-macos
 class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
@@ -60,7 +81,7 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     standardWindowButton(.miniaturizeButton)?.isHidden = true
     standardWindowButton(.zoomButton)?.isHidden = true
 
-    contentView = NSHostingView(
+    contentView = PanelHostingView(
       rootView: FloatingPanelRootView(
         content: view(),
         onWindowDragEnded: { [weak self] in
@@ -75,6 +96,34 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
   // EarlyPerfInliner that triggers on the compiler-synthesized deinit of this
   // NSPanel subclass when building with -O.
   deinit {}
+
+  /// Window-level trace of every left click. `sendEvent` is the first place a
+  /// mouse event reaches the window, before any NSView hit-testing. If a click
+  /// is missing here, AppKit consumed it as an activation/drag click; if it is
+  /// present here but no `HIT` follows, the event died in view hit-testing.
+  override func sendEvent(_ event: NSEvent) {
+    if event.type == .leftMouseDown || event.type == .leftMouseUp {
+      let p = event.locationInWindow
+      let hit = contentView?.hitTest(event.locationInWindow)
+      let hitName = hit.map { String(describing: type(of: $0)) } ?? "nil"
+      let state = AppState.shared
+      let sel = state.navigator.selection.items
+        .map { String($0.id.uuidString.prefix(8)) }.joined(separator: ",")
+      let lead = state.navigator.leadHistoryItem
+        .map { String($0.id.uuidString.prefix(8)) } ?? "nil"
+      let toolbar = state.toolbarItems
+        .map { String($0.id.uuidString.prefix(8)) }.joined(separator: ",")
+      PreviewToolbarDebug.log(
+        "WINDOW \(event.type == .leftMouseDown ? "down" : "up") "
+        + "loc=\(String(format: "%.0f", p.x)),\(String(format: "%.0f", p.y)) "
+        + "hit=\(hitName) active=\(NSApp.isActive) key=\(isKeyWindow) "
+        + "movable=\(isMovableByWindowBackground) "
+        + "preview=\(state.preview.state) "
+        + "sel=[\(sel)] lead=\(lead) toolbar=[\(toolbar)]"
+      )
+    }
+    super.sendEvent(event)
+  }
 
   private func applyRoundedCorners() {
     let radius = Popup.cornerRadius + Popup.horizontalPadding

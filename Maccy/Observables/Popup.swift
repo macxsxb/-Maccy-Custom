@@ -200,6 +200,10 @@ class Popup {
       let previewRight = panel.frame.minX
         + preview.effectivePreviewWidth + Popup.previewGap
       if screenPoint.x >= panel.frame.minX && screenPoint.x <= previewRight {
+        PreviewToolbarDebug.log(
+          "MOUSEUP excluded (preview area) x=\(String(format: "%.0f", screenPoint.x)) "
+          + "right=\(String(format: "%.0f", previewRight)) clickCount=\(event.clickCount)"
+        )
         return event
       }
     }

@@ -128,14 +128,6 @@ class AppState: Sendable {
   /// content that gets pasted.
   @MainActor
   func pasteItemOnDoubleClick(_ decorator: HistoryItemDecorator) {
-    let debugLine = "\(Date()) pasteItemOnDoubleClick id=\(decorator.id)\n"
-    if let handle = FileHandle(forWritingAtPath: "/tmp/maccy-click-debug.log") {
-      handle.seekToEndOfFile()
-      handle.write(Data(debugLine.utf8))
-      handle.closeFile()
-    } else {
-      try? debugLine.write(toFile: "/tmp/maccy-click-debug.log", atomically: true, encoding: .utf8)
-    }
     let snapshot = Clipboard.Snapshot(
       id: decorator.id,
       title: decorator.item.title,
@@ -143,11 +135,7 @@ class AppState: Sendable {
       contents: decorator.item.contents.map { ($0.type, $0.value) }
     )
 
-    guard let target = PasteTarget.current else {
-      appendDebug("no paste target")
-      return
-    }
-    appendDebug("target=\(target.application.bundleIdentifier ?? "?") trusted=\(AXIsProcessTrustedWithOptions(nil))")
+    guard let target = PasteTarget.current else { return }
 
     Clipboard.shared.copy(
       snapshot: snapshot,
@@ -155,21 +143,10 @@ class AppState: Sendable {
     )
     popup.close()
 
-    let restored = target.restore()
-    appendDebug("restored=\(restored) frontmost=\(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?")")
-    guard restored else { return }
+    // Restore the original app and its focused text element before synthesizing ⌘V.
+    // If the target cannot be made frontmost, stop instead of pasting into Maccy.
+    guard target.restore() else { return }
     Clipboard.shared.paste()
-  }
-
-  private func appendDebug(_ line: String) {
-    let text = "\(Date()) \(line)\n"
-    if let handle = FileHandle(forWritingAtPath: "/tmp/maccy-click-debug.log") {
-      handle.seekToEndOfFile()
-      handle.write(Data(text.utf8))
-      handle.closeFile()
-    } else {
-      try? text.write(toFile: "/tmp/maccy-click-debug.log", atomically: true, encoding: .utf8)
-    }
   }
 
   @MainActor

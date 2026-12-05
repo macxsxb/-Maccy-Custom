@@ -31,14 +31,6 @@ struct HistoryItemView: View {
   }
 
   private func performSelect() {
-    let debugLine = "\(Date()) performSelect flags=\(NSEvent.modifierFlags.rawValue) current=\(NSApp.currentEvent?.modifierFlags.rawValue ?? 0) clickCount=\(NSApp.currentEvent?.clickCount ?? 0)\n"
-    if let handle = FileHandle(forWritingAtPath: "/tmp/maccy-click-debug.log") {
-      handle.seekToEndOfFile()
-      handle.write(Data(debugLine.utf8))
-      handle.closeFile()
-    } else {
-      try? debugLine.write(toFile: "/tmp/maccy-click-debug.log", atomically: true, encoding: .utf8)
-    }
     // System double-click recognition. No custom timer or extra delay is used.
     if (NSApp.currentEvent?.clickCount ?? 1) >= 2 {
       appState.pasteItemOnDoubleClick(item)

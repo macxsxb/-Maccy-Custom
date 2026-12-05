@@ -1,5 +1,78 @@
+import AppKit
 import Defaults
+import Foundation
 import SwiftUI
+
+/// Date buckets for the clipboard history. Grouping always uses the local
+/// calendar day of `lastCopiedAt`; the original ordering inside each bucket is
+/// preserved by the list renderer.
+enum HistoryDateGroup: Hashable, Identifiable {
+  case today
+  case yesterday
+  case dated(Date)
+
+  var id: String {
+    switch self {
+    case .today:
+      return "today"
+    case .yesterday:
+      return "yesterday"
+    case .dated(let date):
+      return "dated-\(Int(date.timeIntervalSince1970))"
+    }
+  }
+
+  var title: String {
+    switch self {
+    case .today:
+      return String(localized: "history_group_today")
+    case .yesterday:
+      return String(localized: "history_group_yesterday")
+    case .dated(let date):
+      let calendar = Calendar.current
+      let formatter = DateFormatter()
+      formatter.locale = Locale.current
+      formatter.timeZone = TimeZone.current
+
+      let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: Date())
+      let languageCode = Locale.current.language.languageCode?.identifier ?? ""
+      if languageCode.hasPrefix("zh") {
+        formatter.dateFormat = sameYear ? "M月d日" : "yyyy年M月d日"
+      } else {
+        formatter.setLocalizedDateFormatFromTemplate(sameYear ? "MMMd" : "yMMMd")
+      }
+      return formatter.string(from: date)
+    }
+  }
+
+  static func group(for date: Date, calendar: Calendar = .current) -> HistoryDateGroup {
+    if calendar.isDateInToday(date) {
+      return .today
+    }
+    if calendar.isDateInYesterday(date) {
+      return .yesterday
+    }
+    return .dated(calendar.startOfDay(for: date))
+  }
+}
+
+/// Display-only section title. It is hidden from hit testing and accessibility
+/// so it cannot be hovered, selected, copied, pasted or assigned a shortcut.
+struct HistorySectionHeaderView: View {
+  let title: String
+
+  var body: some View {
+    Text(verbatim: title)
+      .font(.system(size: NSFont.systemFontSize, weight: .bold))
+      .foregroundStyle(.primary)
+      .frame(maxWidth: .infinity, alignment: .center)
+      .padding(.horizontal, 11)
+      .padding(.top, 7)
+      .padding(.bottom, 1)
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
+  }
+}
 
 struct HistoryListView: View {
   @Binding var searchQuery: String
@@ -10,7 +83,6 @@ struct HistoryListView: View {
   @Environment(\.scenePhase) private var scenePhase
 
   @Default(.pinTo) private var pinTo
-  @Default(.previewDelay) private var previewDelay
   @Default(.showFooter) private var showFooter
 
   private var pinnedItems: [HistoryItemDecorator] {
@@ -19,6 +91,62 @@ struct HistoryListView: View {
   private var unpinnedItems: [HistoryItemDecorator] {
     appState.history.unpinnedItems
   }
+
+  private enum HistoryRow: Identifiable {
+    case header(HistoryDateGroup, extraTopSpacing: Bool)
+    case item(
+      previous: HistoryItemDecorator?,
+      current: HistoryItemDecorator,
+      next: HistoryItemDecorator?,
+      index: Int
+    )
+
+    var id: String {
+      switch self {
+      case .header(let group, _):
+        return "header-\(group.id)"
+      case .item(_, let item, _, _):
+        return "item-\(item.id.uuidString)"
+      }
+    }
+  }
+
+  /// One flat list of headers and records keeps the scroll view lazy. Groups
+  /// are created only from records that actually exist, so search results
+  /// never produce empty sections.
+  private var dateRows: [HistoryRow] {
+    var groups: [HistoryDateGroup: [HistoryItemDecorator]] = [:]
+    var newestDate: [HistoryDateGroup: Date] = [:]
+
+    for item in unpinnedItems {
+      let date = item.item.lastCopiedAt
+      let group = HistoryDateGroup.group(for: date)
+      groups[group, default: []].append(item)
+      newestDate[group] = max(newestDate[group] ?? date, date)
+    }
+
+    let orderedGroups = groups.keys.sorted {
+      (newestDate[$0] ?? .distantPast) > (newestDate[$1] ?? .distantPast)
+    }
+
+    var rows: [HistoryRow] = []
+    rows.reserveCapacity(unpinnedItems.count + orderedGroups.count)
+
+    for (sectionIndex, group) in orderedGroups.enumerated() {
+      guard let items = groups[group], !items.isEmpty else { continue }
+      rows.append(.header(group, extraTopSpacing: sectionIndex > 0))
+
+      for (itemIndex, item) in items.enumerated() {
+        let previous = itemIndex > 0 ? items[itemIndex - 1] : nil
+        let next = itemIndex < items.count - 1 ? items[itemIndex + 1] : nil
+        rows.append(
+          .item(previous: previous, current: item, next: next, index: itemIndex)
+        )
+      }
+    }
+    return rows
+  }
+
   private var showPinsSeparator: Bool {
     pinsVisible && !unpinnedItems.isEmpty
   }
@@ -73,6 +201,7 @@ struct HistoryListView: View {
     let bottomSeparatorVisible = !historyEmpty && bottomPinsVisible
     let scrollTopPadding = topSeparatorVisible ? Popup.verticalSeparatorPadding : topPadding
     let scrollBottomPadding = bottomSeparatorVisible ? Popup.verticalSeparatorPadding : bottomPadding
+    let rows = dateRows
 
     VStack(spacing: 0) {
       if let stack = appState.history.pasteStack,
@@ -100,8 +229,16 @@ struct HistoryListView: View {
 
     ScrollView {
       ScrollViewReader { proxy in
-        MultipleSelectionListView(items: unpinnedItems) { previous, item, next, index in
-          HistoryItemView(item: item, previous: previous, next: next, index: index)
+        LazyVStack(spacing: 0) {
+          ForEach(rows) { row in
+            switch row {
+            case .header(let group, let extraTopSpacing):
+              HistorySectionHeaderView(title: group.title)
+                .padding(.top, extraTopSpacing ? Popup.dateGroupSpacing : 0)
+            case .item(let previous, let item, let next, let index):
+              HistoryItemView(item: item, previous: previous, next: next, index: index)
+            }
+          }
         }
         .padding(.top, scrollTopPadding)
         .padding(.bottom, scrollBottomPadding)
@@ -120,14 +257,10 @@ struct HistoryListView: View {
           if scenePhase == .active {
             searchFocused = true
             appState.navigator.isKeyboardNavigating = true
-            appState.navigator.select(item: appState.history.firstUnpinnedItem ?? appState.history.firstPinnedItem)
-            appState.preview.enableAutoOpen()
-            appState.preview.resetAutoOpenSuppression()
-            appState.preview.startAutoOpen()
+            appState.ensurePreviewSelection()
           } else {
             modifierFlags.flags = []
             appState.navigator.isKeyboardNavigating = true
-            appState.preview.cancelAutoOpen()
           }
         }
         // Calculate the total height inside a scroll view.

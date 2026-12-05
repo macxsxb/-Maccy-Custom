@@ -1,3 +1,4 @@
+import Defaults
 import SwiftData
 import SwiftUI
 
@@ -17,53 +18,55 @@ struct ContentView: View {
       }
 
       KeyHandlingView(searchQuery: $appState.history.searchQuery, searchFocused: $searchFocused) {
-        VStack(spacing: 0) {
-          SlideoutView(controller: appState.preview) {
-            HeaderView(
-              controller: appState.preview,
+        FixedPreviewView {
+          HeaderView(searchFocused: $searchFocused)
+
+          VStack(alignment: .leading, spacing: 0) {
+            HistoryListView(
+              searchQuery: $appState.history.searchQuery,
               searchFocused: $searchFocused
             )
 
-            VStack(alignment: .leading, spacing: 0) {
-              HistoryListView(
-                searchQuery: $appState.history.searchQuery,
-                searchFocused: $searchFocused
-              )
-
-              FooterView(footer: appState.footer)
-            }
-            .animation(.default.speed(3), value: appState.history.items)
-            .animation(
-              .default.speed(3),
-              value: appState.history.pasteStack?.id
-            )
-            .padding(.horizontal, Popup.horizontalPadding)
-            .onAppear {
-              searchFocused = true
-            }
-            .onMouseMove {
-              appState.navigator.isKeyboardNavigating = false
-            }
-          } slideout: {
-            SlideoutContentView()
+            FooterView(footer: appState.footer)
           }
-          .frame(minHeight: 0)
-          .layoutPriority(1)
+          .animation(.default.speed(3), value: appState.history.items)
+          .animation(
+            .default.speed(3),
+            value: appState.history.pasteStack?.id
+          )
+          .padding(.horizontal, Popup.horizontalPadding)
+          .onAppear {
+            searchFocused = true
+          }
+          .onMouseMove {
+            appState.navigator.isKeyboardNavigating = false
+          }
         }
       }
-      .frame(maxWidth: .infinity, alignment: .leading)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
       .task {
         try? await appState.history.load()
+        appState.ensurePreviewSelection()
       }
     }
     .animation(.easeInOut(duration: 0.2), value: appState.searchVisible)
     .environment(appState)
     .environment(modifierFlags)
     .environment(\.scenePhase, scenePhase)
+    .onAppear {
+      appState.ensurePreviewSelection()
+    }
+    .onChange(of: appState.history.items.count) {
+      appState.ensurePreviewSelection()
+    }
     .onChange(of: appState.isEditingItem) { _, isEditingItem in
       // A sheet's text controls otherwise remain the logical focus target after
       // dismissal, preventing the popup's key handler from receiving shortcuts.
       searchFocused = !isEditingItem
+    }
+    .onChange(of: scenePhase) { _, newPhase in
+      guard newPhase == .active else { return }
+      appState.ensurePreviewSelection()
     }
     // FloatingPanel is not a scene, so let's implement custom scenePhase..
     .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) {
@@ -84,6 +87,84 @@ struct ContentView: View {
         scenePhase = .background
       }
     }
+  }
+}
+
+/// Permanent two-column layout. The preview is always the left column; the
+/// original Maccy list remains the right column. No state here can collapse,
+/// animate or move either column.
+private struct FixedPreviewView<Content: View>: View {
+  @Environment(AppState.self) private var appState
+  @ViewBuilder var content: () -> Content
+
+  var body: some View {
+    HStack(spacing: 0) {
+      PreviewPaneView()
+        .frame(width: Popup.previewWidth, alignment: .leading)
+        .fixedSize(horizontal: true, vertical: false)
+
+      Divider()
+        .frame(width: Popup.dividerWidth)
+        .excludeFromWindowMovableByBackground()
+
+      VStack(spacing: 0) {
+        content()
+      }
+      .environment(\.layoutDirection, .leftToRight)
+      .frame(minWidth: appState.preview.minimumContentWidth, maxWidth: .infinity, alignment: .leading)
+      .layoutPriority(1)
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+  }
+}
+
+private struct PreviewPaneView: View {
+  @Environment(AppState.self) private var appState
+
+  var body: some View {
+    VStack(spacing: 0) {
+      ToolbarView()
+
+      Divider()
+        .padding(.horizontal, Popup.horizontalPadding)
+        .padding(.top, Popup.verticalPadding)
+
+      ScrollView {
+        Group {
+          if let item = appState.toolbarItems.first {
+            PreviewItemView(item: item)
+              .id(item.id)
+          } else if let pasteStack = appState.history.pasteStack,
+                    appState.navigator.pasteStackSelected {
+            PasteStackPreviewView(pasteStack: pasteStack)
+          } else {
+            EmptyPreviewView()
+          }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Popup.horizontalPadding + 6)
+        .padding(.vertical, Popup.verticalPadding)
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    .excludeFromWindowMovableByBackground()
+  }
+}
+
+private struct EmptyPreviewView: View {
+  var body: some View {
+    VStack(spacing: 8) {
+      Image(systemName: "doc.on.clipboard")
+        .font(.system(size: 28, weight: .light))
+        .foregroundStyle(.secondary)
+      Text("preview_empty", tableName: "Localizable")
+        .font(.body)
+        .foregroundStyle(.secondary)
+        .multilineTextAlignment(.center)
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+    .allowsHitTesting(false)
   }
 }
 

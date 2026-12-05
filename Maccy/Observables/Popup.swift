@@ -21,7 +21,12 @@ class Popup {
   static let horizontalSeparatorPadding = 6.0
   static let verticalPadding: CGFloat = 5
   static let horizontalPadding: CGFloat = 5
+  // The preview is a permanent left column, not a floating drawer. Keep its
+  // width fixed so changing records never changes the window or column layout.
+  static let previewWidth: CGFloat = 320
+  static let dividerWidth: CGFloat = 1
   static let minimumPreviewHeight: CGFloat = 150
+  static let dateGroupSpacing: CGFloat = 24
 
   // Radius used for items inset by the padding. Ensures they visually have the same curvature
   // as the menu.
@@ -98,10 +103,6 @@ class Popup {
     var height = newHeight
 
     var minHeight = self.minimumHeight
-    // If the preview is non-empty make sure the window accomodates for it to be visible.
-    if AppState.shared.preview.state.isOpen && AppState.shared.navigator.leadSelection != nil {
-      minHeight = max(minHeight, Self.minimumPreviewHeight)
-    }
     minHeight = max(headerHeight + Self.verticalPadding, minHeight)
 
     height = max(height, minHeight)
@@ -109,13 +110,27 @@ class Popup {
     return height
   }
 
+  /// Height used for the one-time frame calculation before the panel is shown.
+  /// After that the frame stays put while records are changed.
+  func heightForOpening() -> CGFloat {
+    let history = AppState.shared.history
+    let recordCount = max(4, min(history.items.count, 12))
+    let groupCount = max(0, min(history.unpinnedItems.count / 6, 6))
+    let estimate = suitableHeight(
+      for: CGFloat(recordCount) * Self.itemHeight + CGFloat(groupCount) * 24
+    )
+    let resolved = max(height, estimate, Self.minimumPreviewHeight)
+    return preferredHeight(for: resolved)
+  }
+
   private func suitableHeight(for historyListHeight: CGFloat) -> CGFloat {
     return historyListHeight + headerHeight + extraTopHeight + extraBottomHeight + footerHeight
   }
 
   func resize(height: CGFloat) {
+    // Only remember the measured content height. The panel frame is fixed for
+    // the lifetime of each presentation, so changes to the list never move it.
     self.height = suitableHeight(for: height)
-    AppState.shared.appDelegate?.panel.verticallyResize(to: preferredHeight(for: self.height))
     needsResize = false
   }
 

@@ -4,54 +4,64 @@ import SwiftUI
 
 struct PreviewItemView: View {
   private static let largeTextThreshold = 1_000
+  private static let imagePreviewMaxHeight: CGFloat = 320
 
   var item: HistoryItemDecorator
+
+  private var imagePlaceholderSize: NSSize {
+    NSSize(width: Popup.previewWidth - 48, height: Self.imagePreviewMaxHeight)
+  }
 
   @ViewBuilder
   func previewImage(content: () -> some View) -> some View {
     content()
       .aspectRatio(contentMode: .fit)
+      .frame(maxWidth: .infinity, maxHeight: Self.imagePreviewMaxHeight, alignment: .center)
       .clipShape(.rect(cornerRadius: 5))
   }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       if item.hasImage {
-        AsyncView<NSImage?, _, _>(id: item.id) {
-          return await item.asyncGetPreviewImage()
-        } content: { image in
-          if let image = image {
-            previewImage {
-              Image(nsImage: image)
-                .resizable()
+        ScrollView {
+          AsyncView<NSImage?, _, _>(id: item.id) {
+            return await item.asyncGetPreviewImage()
+          } content: { image in
+            if let image = image {
+              previewImage {
+                Image(nsImage: image)
+                  .resizable()
+              }
+            } else {
+              previewImage {
+                ZStack {
+                  Color.gray.opacity(0.3)
+                    .frame(
+                      idealWidth: imagePlaceholderSize.width,
+                      idealHeight: imagePlaceholderSize.height
+                    )
+                  Image(systemName: "photo.badge.exclamationmark")
+                    .symbolRenderingMode(.multicolor)
+                    .frame(alignment: .center)
+                }
+              }
             }
-          } else {
+          } placeholder: {
             previewImage {
               ZStack {
                 Color.gray.opacity(0.3)
                   .frame(
-                    idealWidth: HistoryItemDecorator.previewImageSize.width,
-                    idealHeight: HistoryItemDecorator.previewImageSize.height
+                    idealWidth: imagePlaceholderSize.width,
+                    idealHeight: imagePlaceholderSize.height
                   )
-                Image(systemName: "photo.badge.exclamationmark")
-                  .symbolRenderingMode(.multicolor)
+                ProgressView()
                   .frame(alignment: .center)
               }
             }
           }
-        } placeholder: {
-          previewImage {
-            ZStack {
-              Color.gray.opacity(0.3)
-                .frame(
-                  idealWidth: HistoryItemDecorator.previewImageSize.width,
-                  idealHeight: HistoryItemDecorator.previewImageSize.height
-                )
-              ProgressView()
-                .frame(alignment: .center)
-            }
-          }
+          .frame(maxWidth: .infinity, alignment: .center)
         }
+        .frame(maxWidth: .infinity, maxHeight: Self.imagePreviewMaxHeight)
       } else {
         if item.previewText.byteCount >= Self.largeTextThreshold {
           LargeTextView(text: item.previewText.string)
@@ -114,5 +124,6 @@ struct PreviewItemView: View {
       }
     }
     .controlSize(.small)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
   }
 }

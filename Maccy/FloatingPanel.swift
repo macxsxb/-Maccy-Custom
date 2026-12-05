@@ -1,6 +1,19 @@
 import Defaults
 import SwiftUI
 
+/// Maccy is an accessory app with a nonactivating panel. AppKit may treat the
+/// first click after a hotkey invocation as an activation click unless the root
+/// view explicitly accepts it. Without this, the first click on the fixed
+/// preview toolbar can be swallowed until the list is clicked once.
+private final class PanelHostingView<Content: View>: NSHostingView<Content> {
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+    return true
+  }
+
+  // Avoid an optimizer crash in Release builds for synthesized NSView deinit.
+  deinit {}
+}
+
 // An NSPanel subclass that implements floating panel traits.
 // https://stackoverflow.com/questions/46023769/how-to-show-a-window-without-stealing-focus-on-macos
 class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
@@ -37,7 +50,6 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
 
     animationBehavior = .none
     isFloatingPanel = true
-    // TODO: Automatically detect Chrome autofill that uses window layer 999 and set to screenSaver (1000). See #1403.
     level = .statusBar
     collectionBehavior = [.auxiliary, .stationary, .moveToActiveSpace, .fullScreenAuxiliary]
     titleVisibility = .hidden
@@ -52,13 +64,8 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     standardWindowButton(.miniaturizeButton)?.isHidden = true
     standardWindowButton(.zoomButton)?.isHidden = true
 
-    contentView = NSHostingView(
-      rootView: FloatingPanelRootView(
-        content: view(),
-        onWindowDragEnded: { [weak self] in
-          self?.saveWindowPosition()
-        }
-      )
+    contentView = PanelHostingView(
+      rootView: FloatingPanelRootView(content: view())
     )
     applyRoundedCorners()
   }
@@ -83,12 +90,17 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
   }
 
   func open(height: CGFloat, at popupPosition: PopupPosition = Defaults[.popupPosition]) {
-    let size = Defaults[.windowSize]
-    let miniumHeight: CGFloat = AppState.shared.popup.minimumHeight
-    let finalWidth = min(frame.width, size.width)
-    let finalHeight = max(min(height, size.height), miniumHeight)
-    setContentSize(NSSize(width: finalWidth, height: finalHeight))
-    setFrameOrigin(popupPosition.origin(size: frame.size, statusBarButton: statusBarButton))
+    let contentWidth = max(
+      AppState.shared.preview.minimumContentWidth,
+      Defaults[.windowSize].width
+    )
+    let finalWidth = contentWidth + Popup.previewWidth + Popup.dividerWidth
+    let finalHeight = AppState.shared.popup.heightForOpening()
+    let finalSize = NSSize(width: finalWidth, height: finalHeight)
+
+    setContentSize(finalSize)
+    let requestedOrigin = popupPosition.origin(size: frame.size, statusBarButton: statusBarButton)
+    setFrameOrigin(constrainedToVisibleScreen(requestedOrigin, size: frame.size))
     orderFrontRegardless()
     makeKey()
     isPresented = true
@@ -100,113 +112,68 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     }
   }
 
-  func verticallyResize(to newHeight: CGFloat) {
-    var newSize = frame.size
-    newSize.height = newHeight
-    var newOrigin = frame.origin
-    newOrigin.y += (frame.height - newSize.height)
+  /// The fixed layout is resolved before the panel is shown. Later content
+  /// changes must not move or recenter the window, so there is no resize path.
+  func verticallyResize(to newHeight: CGFloat) {}
 
-    NSAnimationContext.runAnimationGroup { (context) in
-      context.duration = 0.2
-      animator().setFrame(NSRect(origin: newOrigin, size: newSize), display: true)
-    }
-  }
+  private func constrainedToVisibleScreen(_ origin: NSPoint, size: NSSize) -> NSPoint {
+    let mouseLocation = NSEvent.mouseLocation
+    let screen = NSScreen.screens.first { NSMouseInRect(mouseLocation, $0.frame, false) }
+      ?? NSScreen.forPopup
+      ?? NSScreen.main
+    guard let visibleFrame = screen?.visibleFrame else { return origin }
 
-  func determinePreviewPlacement() {
-    let preview = AppState.shared.preview
-    guard !preview.state.isOpen else { return }
-    let newSize = preview.computeSizeWithPreview(frame.size, state: .open)
-    preview.placement = preview.computePlacement(window: self, for: newSize)
+    let maxX = max(visibleFrame.minX, visibleFrame.maxX - size.width)
+    let maxY = max(visibleFrame.minY, visibleFrame.maxY - size.height)
+    return NSPoint(
+      x: min(max(origin.x, visibleFrame.minX), maxX),
+      y: min(max(origin.y, visibleFrame.minY), maxY)
+    )
   }
 
   func saveWindowPosition() {
-    if let screenFrame = screen?.visibleFrame {
-      // Only store the size of the window without the preview
-      let width = AppState.shared.preview.contentWidth
+    guard let screenFrame = screen?.visibleFrame else { return }
+    let contentWidth = max(
+      0,
+      frame.width - Popup.previewWidth - Popup.dividerWidth
+    )
 
-      let anchorX = frame.minX + width / 2 - screenFrame.minX
-      let anchorY = frame.maxY - screenFrame.minY
-      Defaults[.windowPosition] = NSPoint(x: anchorX / screenFrame.width, y: anchorY / screenFrame.height)
-    }
+    let anchorX = frame.minX + contentWidth / 2 - screenFrame.minX
+    let anchorY = frame.maxY - screenFrame.minY
+    Defaults[.windowPosition] = NSPoint(
+      x: anchorX / screenFrame.width,
+      y: anchorY / screenFrame.height
+    )
   }
 
   func saveWindowFrame(frame: NSRect) {
-    Defaults[.windowSize] = frame.size
+    let contentWidth = max(
+      AppState.shared.preview.minimumContentWidth,
+      frame.size.width - Popup.previewWidth - Popup.dividerWidth
+    )
+    Defaults[.windowSize] = NSSize(width: contentWidth, height: frame.size.height)
     saveWindowPosition()
   }
 
   func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
-    let preview = AppState.shared.preview
-
-    if inLiveResize && preview.resizingMode == .none {
-      let screenPoint = NSEvent.mouseLocation
-      let windowPoint = convertPoint(fromScreen: screenPoint)
-      let location: SlideoutPlacement = windowPoint.x <= frame.width / 2 ? .left : .right
-      if (location == preview.placement) && preview.state == .open {
-        preview.startResize(mode: .slideout)
-      } else {
-        preview.startResize(mode: .content)
-      }
-    }
-
     var finalFrameSize = frameSize
-    var minContent = preview.minimumContentWidth
-    var minPreview = 0.0
+    finalFrameSize.width = max(
+      finalFrameSize.width,
+      Popup.previewWidth + Popup.dividerWidth + AppState.shared.preview.minimumContentWidth
+    )
+    finalFrameSize.height = max(finalFrameSize.height, AppState.shared.popup.minimumHeight)
 
-    if inLiveResize && preview.resizingMode != .none {
-      if preview.resizingMode == .content && preview.state == .open {
-        minPreview = preview.slideoutWidth
-      }
-      if preview.resizingMode == .slideout {
-        minPreview = preview.minimumSlideoutWidth
-        minContent = preview.contentWidth
-      }
-    }
-    finalFrameSize.width = max(finalFrameSize.width, minContent + minPreview)
-
-    if !AppState.shared.preview.state.isAnimating {
-      var size = frame.size
-      // Only store the size of the window without the preview
-      size.width = AppState.shared.preview.contentWidth
-      saveWindowFrame(frame: NSRect(origin: frame.origin, size: size))
-    }
-
-    let minimumHeight = AppState.shared.popup.minimumHeight
-    finalFrameSize.height = max(finalFrameSize.height, minimumHeight)
-
+    saveWindowFrame(
+      frame: NSRect(origin: frame.origin, size: finalFrameSize)
+    )
     return finalFrameSize
   }
 
-  func windowWillMove(_ notification: Notification) {
-    determinePreviewPlacement()
-  }
-
   func windowDidMove(_ notification: Notification) {
-    determinePreviewPlacement()
+    guard isPresented else { return }
+    saveWindowPosition()
   }
 
-  func windowWillStartLiveResize(_ notification: Notification) {
-    AppState.shared.preview.cancelAutoOpen()
-  }
-
-  func windowDidEndLiveResize(_ notification: Notification) {
-    AppState.shared.preview.startAutoOpen()
-    AppState.shared.preview.endResize()
-  }
-
-  func windowDidBecomeKey(_ notification: Notification) {
-    AppState.shared.preview.enableAutoOpen()
-
-    if AppState.shared.navigator.leadHistoryItem != nil {
-      AppState.shared.preview.startAutoOpen()
-    }
-  }
-
-  func windowDidResignKey(_ notification: Notification) {
-    AppState.shared.preview.disableAutoOpen()
-  }
-
-  // Close automatically when out of focus, e.g. outside click.
   override func resignKey() {
     super.resignKey()
     // Don't hide while a modal interaction from this panel is active.
@@ -222,32 +189,24 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     appState.isEditingItem = false
     appState.navigator.isDragAndDropInProgress = false
     appState.navigator.isManualMultiSelect = false
+    appState.resetExcludedHoverCount()
+    isMovableByWindowBackground = true
     isPresented = false
     statusBarButton?.isHighlighted = false
     onClose()
   }
 
-  // Allow text inputs inside the panel can receive focus
+  // Allow text inputs inside the panel to receive focus
   override var canBecomeKey: Bool {
     return true
   }
 }
 
 private struct FloatingPanelRootView<Content: View>: View {
-  @State private var appState = AppState.shared
-
   let content: Content
-  let onWindowDragEnded: () -> Void
 
   var body: some View {
     content
-      // The safe area is ignored because the title bar still interferes with the geometry
       .ignoresSafeArea()
-      .gesture(
-        DragGesture()
-          .onEnded { _ in
-            onWindowDragEnded()
-          }
-      )
   }
 }

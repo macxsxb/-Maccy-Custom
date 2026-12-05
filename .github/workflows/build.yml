@@ -1,0 +1,103 @@
+name: Build Maccy Fixed Preview
+
+# Manual-only Release build for the fixed two-column preview fork.
+on:
+  workflow_dispatch:
+    inputs:
+      runner_label:
+        description: GitHub-hosted macOS runner label (use macos-26-intel if arm64 runners are queued)
+        required: false
+        default: macos-26
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+  SCHEME: Maccy
+  CONFIGURATION: Release
+  TARGET_ARCHS: arm64
+
+jobs:
+  build:
+    name: Release (arm64, ad-hoc signed)
+    runs-on: ${{ inputs.runner_label || 'macos-26' }}
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Verify toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+          xcodebuild -version | grep -q 'Xcode 26.6' || {
+            echo '::error::Xcode 26.6 is required for this revision'
+            exit 1
+          }
+          swift --version | grep -qE 'Apple Swift version (6\.[2-9]|[7-9])' || {
+            echo '::error::Swift 6.2 or newer is required by KeyboardShortcuts 3.1.0'
+            exit 1
+          }
+
+      - name: Build Release
+        run: |
+          xcodebuild \
+            -project Maccy.xcodeproj \
+            -scheme "$SCHEME" \
+            -configuration "$CONFIGURATION" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            ARCHS="$TARGET_ARCHS" \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY=- \
+            CODE_SIGNING_ALLOWED=YES \
+            DEVELOPMENT_TEAM= \
+            PROVISIONING_PROFILE_SPECIFIER= \
+            build
+
+      - name: Verify architecture
+        run: |
+          APP="$RUNNER_TEMP/DerivedData/Build/Products/Release/Maccy.app"
+          test -d "$APP"
+          ARCHS=$(lipo -archs "$APP/Contents/MacOS/Maccy")
+          echo "Maccy architectures: $ARCHS"
+          case " $ARCHS " in
+            *arm64*) ;;
+            *) echo '::error::arm64 slice is missing'; exit 1 ;;
+          esac
+
+      - name: Re-sign embedded bundles ad-hoc
+        run: |
+          APP="$RUNNER_TEMP/DerivedData/Build/Products/Release/Maccy.app"
+          test -d "$APP"
+          find "$APP" -depth \( -name '*.framework' -o -name '*.xpc' \
+            -o -name '*.app' -o -name '*.dylib' \) -print0 2>/dev/null \
+            | while IFS= read -r -d '' item; do
+                codesign --force --sign - --timestamp=none "$item" 2>/dev/null || true
+              done
+          codesign --force --sign - --timestamp=none "$APP"
+
+      - name: Verify signature
+        run: |
+          APP="$RUNNER_TEMP/DerivedData/Build/Products/Release/Maccy.app"
+          test -d "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+
+      - name: Package ZIP
+        run: |
+          mkdir -p "$RUNNER_TEMP/artifacts"
+          cd "$RUNNER_TEMP/DerivedData/Build/Products/Release"
+          ditto -c -k --sequesterRsrc --keepParent Maccy.app \
+            "$RUNNER_TEMP/artifacts/Maccy-FixedPreview-2.8.1-arm64-adhoc.zip"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Maccy-FixedPreview-2.8.1-arm64-adhoc
+          path: ${{ runner.temp }}/artifacts/Maccy-FixedPreview-2.8.1-arm64-adhoc.zip
+          if-no-files-found: error
+          retention-days: 30

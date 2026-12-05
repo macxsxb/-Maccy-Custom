@@ -30,3 +30,6 @@
 "history_item_image_accessibility_label_no_app" = "影像，%d×%d";
 "history_item_image_accessibility_generic" = "影像";
 "toolbar_remove_paste_stack_action" = "停止貼上堆疊";
+"history_group_today" = "今日";
+"history_group_yesterday" = "昨日";
+"preview_empty" = "沒有可預覽的內容";

@@ -6,12 +6,12 @@ private struct HoverSelectionModifier: ViewModifier {
 
   func body(content: Content) -> some View {
     content.onHover { hovering in
-      if hovering && !appState.navigator.isDragAndDropInProgress {
-        if !appState.navigator.isKeyboardNavigating && !appState.navigator.isMultiSelectInProgress {
-          appState.navigator.selectWithoutScrolling(id: id)
-        } else {
-          appState.navigator.hoverSelectionWhileKeyboardNavigating = id
-        }
+      // The fixed left pane must follow the row currently under the pointer.
+      // Hover selection only changes navigator/preview state; it never copies.
+      if hovering,
+         !appState.navigator.isDragAndDropInProgress,
+         !appState.navigator.isMultiSelectInProgress {
+        appState.navigator.selectWithoutScrolling(id: id)
       }
     }
   }

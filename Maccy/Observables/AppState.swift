@@ -18,6 +18,19 @@ class AppState: Sendable {
   var preview: SlideoutController
 
   var isEditingItem: Bool = false
+  private var excludedHoverCount = 0
+
+  /// Records the fixed preview and its toolbar operate on. Hovering a row
+  /// updates the navigator selection, so this is the same stable record ID as
+  /// the list highlight and the preview pane. The fallback keeps the toolbar
+  /// bound as soon as the panel opens, before any list click has happened.
+  var toolbarItems: [HistoryItemDecorator] {
+    let selected = navigator.selection.items
+    if !selected.isEmpty { return selected }
+    if let lead = navigator.leadHistoryItem { return [lead] }
+    return []
+  }
+
   var suppressPopupAutoClose: Bool {
     return navigator.isDragAndDropInProgress || isEditingItem
   }
@@ -56,6 +69,37 @@ class AppState: Sendable {
     preview.slideoutWidth = Defaults[.previewWidth]
   }
 
+  /// Make sure the fixed pane has something to show when the panel appears.
+  /// This only changes selection/preview; it never touches the system clipboard.
+  @MainActor
+  func ensurePreviewSelection() {
+    guard navigator.selection.isEmpty, navigator.leadHistoryItem == nil else { return }
+    guard history.pasteStack == nil else { return }
+
+    if let item = history.firstUnpinnedItem ?? history.firstPinnedItem {
+      navigator.select(item: item)
+    }
+  }
+
+  @MainActor
+  func beginExcludedHover() {
+    excludedHoverCount += 1
+    appDelegate?.panel.isMovableByWindowBackground = false
+  }
+
+  @MainActor
+  func endExcludedHover() {
+    excludedHoverCount = max(0, excludedHoverCount - 1)
+    if excludedHoverCount == 0 {
+      appDelegate?.panel.isMovableByWindowBackground = true
+    }
+  }
+
+  @MainActor
+  func resetExcludedHoverCount() {
+    excludedHoverCount = 0
+  }
+
   @MainActor
   func select(flags modifierFlags: NSEvent.ModifierFlags) {
     if !navigator.selection.isEmpty {
@@ -80,8 +124,9 @@ class AppState: Sendable {
 
   @MainActor
   func togglePin() {
+    let items = toolbarItems
     withTransaction(Transaction()) {
-      navigator.selection.forEach { _, item in
+      for item in items {
         history.togglePin(item)
       }
     }
@@ -90,16 +135,17 @@ class AppState: Sendable {
   @MainActor
   func removePasteStack() {
     history.interruptPasteStack()
-    navigator.highlightFirst()
+    ensurePreviewSelection()
   }
 
   @MainActor
   func deleteSelection() {
-    guard let leadItem = navigator.leadHistoryItem else { return }
+    let items = toolbarItems
+    guard let leadItem = items.first else { return }
     let nextUnselectedItem = history.nearestVisible(to: leadItem) { !$0.isSelected }
 
     withTransaction(Transaction()) {
-      navigator.selection.forEach { _, item in
+      for item in items {
         history.delete(item)
       }
       navigator.select(item: nextUnselectedItem)

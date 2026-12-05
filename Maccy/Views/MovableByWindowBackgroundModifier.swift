@@ -6,8 +6,13 @@ private struct ExcludeFromWindowMovableByBackgroundModifier: ViewModifier {
   func body(content: Content) -> some View {
     content
       .onHover { inside in
-        if let window = appState.appDelegate?.panel {
-          window.isMovableByWindowBackground = !inside
+        // Several excluded regions can be adjacent (toolbar -> preview). A
+        // counter prevents one region's exit from re-enabling dragging while
+        // the pointer is still inside the next one.
+        if inside {
+          appState.beginExcludedHover()
+        } else {
+          appState.endExcludedHover()
         }
       }
   }

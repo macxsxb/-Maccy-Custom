@@ -74,18 +74,25 @@ struct ToolbarView: View {
     case itemOptions
   }
 
+  /// The toolbar acts on the record shown in the fixed preview. Hovering a row
+  /// and keyboard navigation both update the navigator selection, so this is
+  /// the same stable ID as the list highlight and the preview pane.
+  private var toolbarItems: [HistoryItemDecorator] {
+    appState.toolbarItems
+  }
+
   private var shouldUnpin: Bool {
-    return appState.navigator.selection.items.allSatisfy { $0.isPinned }
+    return toolbarItems.allSatisfy { $0.isPinned }
   }
 
   private var pinActionDisabled: Bool {
-    return appState.navigator.selection.items.contains { $0.isPinned }
-      && appState.navigator.selection.items.contains { !$0.isPinned }
+    return toolbarItems.contains { $0.isPinned }
+      && toolbarItems.contains { !$0.isPinned }
   }
 
   private var selectedImageItem: HistoryItemDecorator? {
-    guard appState.navigator.selection.count == 1,
-          let item = appState.navigator.selection.first,
+    guard toolbarItems.count == 1,
+          let item = toolbarItems.first,
           item.hasImage else {
       return nil
     }
@@ -103,19 +110,19 @@ struct ToolbarView: View {
   }
 
   private var editItemEnabled: Bool {
-    guard appState.navigator.selection.count == 1 else { return false }
-    guard let item = appState.navigator.selection.first else { return false }
+    guard toolbarItems.count == 1 else { return false }
+    guard let item = toolbarItems.first else { return false }
     return item.hasPlainText || item.hasRichText || item.hasImage
   }
 
   private var editableItem: HistoryItemDecorator? {
     guard editItemEnabled else { return nil }
-    return appState.navigator.selection.first
+    return toolbarItems.first
   }
 
   var body: some View {
     HStack {
-      if !appState.navigator.selection.isEmpty {
+      if !toolbarItems.isEmpty {
         Spacer()
 
         if selectedImageItem != nil {
@@ -134,7 +141,7 @@ struct ToolbarView: View {
             appState.togglePin()
           }
         } label: {
-          if (appState.navigator.selection.items.allSatisfy { $0.isPinned }) {
+          if (toolbarItems.allSatisfy { $0.isPinned }) {
             Image(systemName: "pin.slash.fill")
           } else {
             Image(systemName: "pin")

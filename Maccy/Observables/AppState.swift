@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import Defaults
 import Foundation
 import Settings
@@ -142,7 +143,11 @@ class AppState: Sendable {
       contents: decorator.item.contents.map { ($0.type, $0.value) }
     )
 
-    guard let target = PasteTarget.current else { return }
+    guard let target = PasteTarget.current else {
+      appendDebug("no paste target")
+      return
+    }
+    appendDebug("target=\(target.application.bundleIdentifier ?? "?") trusted=\(AXIsProcessTrustedWithOptions(nil))")
 
     Clipboard.shared.copy(
       snapshot: snapshot,
@@ -150,8 +155,21 @@ class AppState: Sendable {
     )
     popup.close()
 
-    guard target.restore() else { return }
+    let restored = target.restore()
+    appendDebug("restored=\(restored) frontmost=\(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?")")
+    guard restored else { return }
     Clipboard.shared.paste()
+  }
+
+  private func appendDebug(_ line: String) {
+    let text = "\(Date()) \(line)\n"
+    if let handle = FileHandle(forWritingAtPath: "/tmp/maccy-click-debug.log") {
+      handle.seekToEndOfFile()
+      handle.write(Data(text.utf8))
+      handle.closeFile()
+    } else {
+      try? text.write(toFile: "/tmp/maccy-click-debug.log", atomically: true, encoding: .utf8)
+    }
   }
 
   @MainActor

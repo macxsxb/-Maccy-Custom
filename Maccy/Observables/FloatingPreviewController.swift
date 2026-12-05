@@ -154,8 +154,8 @@ final class FloatingPreviewController {
     // Never exceed the visible screen: on small displays shrink the panel to
     // fit rather than letting it spill off the edge.
     if let screen = NSScreen.screens.first(where: { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) })
-         ?? NSScreen.forPopup ?? NSScreen.main,
-       let visible = screen?.visibleFrame {
+         ?? NSScreen.forPopup ?? NSScreen.main {
+      let visible = screen.visibleFrame
       newSize.width = min(newSize.width, visible.width)
       newSize.height = min(newSize.height, visible.height)
     }

@@ -80,12 +80,15 @@ struct ListItemView<Title: View, ID: Hashable>: View {
       if let image {
         HStack(spacing: 5) {
           Image(nsImage: image)
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .frame(height: Popup.thumbnailBoxHeight)
             .accessibilityIdentifier("copy-history-item")
             .accessibilityHidden(true)
 
           if let imageTitle {
             Text(verbatim: imageTitle)
-              .font(.body)
+              .font(.system(size: NSFont.systemFontSize))
               .lineLimit(1)
               .truncationMode(.middle)
               .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
@@ -94,7 +97,6 @@ struct ListItemView<Title: View, ID: Hashable>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.trailing, 5)
-        .padding(.vertical, 5)
       } else {
         ListItemTitleView(attributedTitle: attributedTitle, title: title)
           .accessibilityHidden(true)

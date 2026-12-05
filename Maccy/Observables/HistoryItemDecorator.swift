@@ -16,7 +16,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   }
 
   static var previewImageSize: NSSize { NSScreen.forPopup?.visibleFrame.size ?? NSSize(width: 2048, height: 1536) }
-  static var thumbnailImageSize: NSSize { NSSize(width: 120, height: CGFloat(Defaults[.imageMaxHeight])) }
+  static var thumbnailImageSize: NSSize { NSSize(width: 120, height: Popup.thumbnailBoxHeight) }
 
   static var imageScale: CGFloat {
     max(1, NSScreen.forPopup?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 1)

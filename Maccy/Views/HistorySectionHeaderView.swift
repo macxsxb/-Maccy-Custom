@@ -7,11 +7,11 @@ struct HistorySectionHeaderView: View {
 
   var body: some View {
     Text(verbatim: title)
-      .font(.body.weight(.bold))
+      .font(.system(size: NSFont.systemFontSize, weight: .bold))
       .frame(maxWidth: .infinity, alignment: .center)
       .padding(.horizontal, 11)
-      .padding(.top, 12)
-      .padding(.bottom, 2)
+      .padding(.top, 7)
+      .padding(.bottom, 1)
       .allowsHitTesting(false)
       .accessibilityHidden(true)
   }

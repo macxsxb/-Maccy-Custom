@@ -37,6 +37,10 @@ class Popup {
     22
   }
 
+  // Keep image rows the same height as text rows so the record list stays
+  // as compact as upstream Maccy.
+  static let thumbnailBoxHeight: CGFloat = itemHeight - 10
+
   var needsResize = false
   var height: CGFloat = 0
   var headerHeight: CGFloat = 0

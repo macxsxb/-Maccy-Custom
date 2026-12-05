@@ -69,6 +69,30 @@ enum ImageDecodePipeline {
       return context.makeImage()
     }.value
   }
+
+  /// Warms the thumbnail cache entirely off the main thread. The caller passes
+  /// plain `(key, Data)` values so no @Observable decorator is touched. Decoding
+  /// and scaling stay in detached tasks; NSImage objects are built on the main
+  /// actor and stored in the cache. Rows pick them up later in `onAppear`
+  /// through `ensureThumbnailImage()` without any decode work during a scroll.
+  @MainActor
+  static func warmThumbnails(_ entries: [(key: String, data: Data)], to size: NSSize) {
+    let pending = entries.filter { thumbnailCache.image(for: $0.key) == nil }
+    guard !pending.isEmpty else { return }
+    Task.detached(priority: .utility) {
+      var decoded: [(String, CGImage)] = []
+      decoded.reserveCapacity(pending.count)
+      for entry in pending {
+        guard let cg = await decode(entry.data, to: size) else { continue }
+        decoded.append((entry.key, cg))
+      }
+      await MainActor.run {
+        for (key, cg) in decoded {
+          thumbnailCache.store(NSImage(cgImage: cg, size: size), for: key)
+        }
+      }
+    }
+  }
 }
 
 // Based on https://stackoverflow.com/questions/73062803/resizing-nsimage-keeping-aspect-ratio-reducing-the-image-size-while-trying-to-sc.

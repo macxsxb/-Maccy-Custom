@@ -210,6 +210,17 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   private var thumbnailCacheKey: String { "thumb-\(id.uuidString)" }
   private var previewCacheKey: String { "preview-\(id.uuidString)" }
 
+  /// Off-main-thread thumbnail warm-up entries for a history snapshot. The
+  /// returned tuples are plain values, safe to hand to a detached task.
+  static func thumbnailWarmupEntries(
+    for items: [HistoryItemDecorator]
+  ) -> [(key: String, data: Data)] {
+    items.compactMap { item in
+      guard let data = item.item.imageData else { return nil }
+      return (item.thumbnailCacheKey, data)
+    }
+  }
+
   func highlight(_ query: String, _ ranges: [Range<String.Index>]) {
     guard !query.isEmpty, !title.isEmpty else {
       attributedTitle = nil

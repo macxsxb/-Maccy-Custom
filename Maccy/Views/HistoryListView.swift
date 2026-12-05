@@ -116,16 +116,26 @@ struct HistoryListView: View {
   /// timestamps that decide date buckets, so a scroll or hover never rebuilds
   /// the dictionary, re-sorts groups or recomputes every header.
   private final class RowsCache {
-    private var signature: [String] = []
+    private struct Signature: Equatable {
+      let count: Int
+      let ids: [UUID]
+      let timestamps: [TimeInterval]
+    }
+
+    private var signature: Signature?
     private var cached: [HistoryRow] = []
 
     func rows(for items: [HistoryItemDecorator]) -> [HistoryRow] {
-      let newSignature = items.map { "\($0.id.uuidString)-\($0.item.lastCopiedAt.timeIntervalSince1970)" }
-      guard newSignature == signature else {
-        signature = newSignature
-        cached = Self.buildRows(from: items)
-        return cached
-      }
+      // Avoid building N interpolated strings on every hover-driven body pass.
+      // Two parallel value arrays compare far cheaper and allocate less.
+      let newSignature = Signature(
+        count: items.count,
+        ids: items.map(\.id),
+        timestamps: items.map(\.item.lastCopiedAt.timeIntervalSince1970)
+      )
+      guard newSignature != signature else { return cached }
+      signature = newSignature
+      cached = Self.buildRows(from: items)
       return cached
     }
 

@@ -74,12 +74,25 @@ class AppState: Sendable {
   /// This only changes selection/preview; it never touches the system clipboard.
   @MainActor
   func ensurePreviewSelection() {
+    warmThumbnailCacheIfNeeded()
     guard navigator.selection.isEmpty, navigator.leadHistoryItem == nil else { return }
     guard history.pasteStack == nil else { return }
 
     if let item = history.firstUnpinnedItem ?? history.firstPinnedItem {
       navigator.select(item: item)
     }
+  }
+
+  /// Decode all history thumbnails once in the background so scrolling never
+  /// pays image-decode cost as new rows appear. Guaranteed to run at most once
+  /// per image (the cache lookup in warmThumbnails dedupes subsequent calls).
+  @MainActor
+  private func warmThumbnailCacheIfNeeded() {
+    let items = history.items
+    guard !items.isEmpty else { return }
+    let entries = HistoryItemDecorator.thumbnailWarmupEntries(for: items)
+    guard !entries.isEmpty else { return }
+    ImageDecodePipeline.warmThumbnails(entries, to: HistoryItemDecorator.thumbnailImageSize)
   }
 
   @MainActor

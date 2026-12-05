@@ -32,8 +32,10 @@ class NavigationManager { // swiftlint:disable:this type_body_length
     didSet {
       guard oldValue?.id != leadHistoryItem?.id else { return }
 
-      // Announce the visual selection change, keeping repeated navigation updates concise.
-      if let item = leadHistoryItem {
+      // Announce only keyboard/explicit navigation. Pointer hover changes the
+      // lead item on every row crossed during a scroll; announcing those would
+      // query VoiceOver state and post notifications on the hot path.
+      if let item = leadHistoryItem, isKeyboardNavigating {
         announceForAccessibility {
           var parts = [item.hasImage ?
                        NSLocalizedString("history_item_image_accessibility_generic", comment: "") :
@@ -191,6 +193,15 @@ class NavigationManager { // swiftlint:disable:this type_body_length
   }
 
   private func selectInHistory(_ item: HistoryItemDecorator) {
+    // Hover fires repeatedly as the same row passes under the pointer during
+    // a scroll. Skip redundant writes so @Observable does not invalidate the
+    // whole view tree when nothing actually changed.
+    if leadHistoryItem?.id == item.id,
+       selection.count == 1,
+       selection.items.first?.id == item.id,
+       footer.selectedItem == nil {
+      return
+    }
     leadHistoryItem = item
     selection = .init(items: [item])
     footer.selectedItem = nil

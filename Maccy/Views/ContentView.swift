@@ -120,7 +120,9 @@ private struct FixedPreviewView<Content: View>: View {
 
 private struct PreviewPaneView: View {
   @Environment(AppState.self) private var appState
-  @State private var settledItemID: UUID?
+  /// Cache the settled record directly instead of searching `history.items`
+  /// by id on every body evaluation (which is O(N) on every hover/scroll pass).
+  @State private var settledItem: HistoryItemDecorator?
 
   private var candidateItem: HistoryItemDecorator? { appState.toolbarItems.first }
 
@@ -131,49 +133,48 @@ private struct PreviewPaneView: View {
   /// never queued. The first frame still uses the candidate for zero delay.
   private var previewItem: HistoryItemDecorator? {
     guard let candidateItem else { return nil }
-    if let settledItemID,
-       let settled = appState.history.items.first(where: { $0.id == settledItemID }) {
-      return settled
+    if let settledItem, settledItem.id == candidateItem.id {
+      return settledItem
     }
     return candidateItem
   }
 
   var body: some View {
     VStack(spacing: 0) {
+      // Fixed top toolbar. It never scrolls and keeps its height across
+      // record changes, so switching records cannot move the two columns.
       ToolbarView()
 
       Divider()
         .padding(.horizontal, Popup.horizontalPadding)
         .padding(.top, Popup.verticalPadding)
 
-      ScrollView {
-        Group {
-          if let item = previewItem {
-            PreviewItemView(item: item)
-              .id(item.id)
-          } else if let pasteStack = appState.history.pasteStack,
-                    appState.navigator.pasteStackSelected {
-            PasteStackPreviewView(pasteStack: pasteStack)
-          } else {
-            EmptyPreviewView()
-          }
+      // The preview owns the remaining height. There is deliberately no outer
+      // ScrollView here: the preview manages its own scrollable body and pins
+      // the metadata footer to the bottom (see PreviewItemView).
+      Group {
+        if let item = previewItem {
+          PreviewItemView(item: item)
+            .id(item.id)
+        } else if let pasteStack = appState.history.pasteStack,
+                  appState.navigator.pasteStackSelected {
+          PasteStackPreviewView(pasteStack: pasteStack)
+        } else {
+          EmptyPreviewView()
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, Popup.horizontalPadding + 6)
-        .padding(.vertical, Popup.verticalPadding)
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .excludeFromWindowMovableByBackground()
     .task(id: candidateItem?.id) {
-      guard let id = candidateItem?.id else {
-        settledItemID = nil
+      guard let candidate = candidateItem else {
+        settledItem = nil
         return
       }
       try? await Task.sleep(for: .milliseconds(45))
       guard !Task.isCancelled else { return }
-      settledItemID = id
+      settledItem = candidate
     }
   }
 }

@@ -21,7 +21,9 @@ struct HeaderView: View {
     }
     .padding(.top, Popup.verticalPadding)
     .padding(.horizontal, 10)
-    .animation(.default.speed(3), value: appState.navigator.leadSelection)
+    // No implicit animation on leadSelection. Hover changes the lead record on
+    // every row crossed while scrolling; attaching an animation here starts a
+    // transaction for each one and forces extra layout work on the main thread.
     .background(.clear)
     .frame(maxHeight: !appState.searchVisible ? 0 : nil, alignment: .top)
     .readHeight(appState, into: \.popup.headerHeight)

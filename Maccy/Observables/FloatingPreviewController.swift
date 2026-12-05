@@ -27,6 +27,8 @@ final class FloatingPreviewController {
   private var globalMouseMonitor: Any?
   private var localMouseMonitor: Any?
   private var monitoring = false
+  /// Coalesces high-frequency mouse events into at most one pending update.
+  private var mouseUpdatePending = false
 
   /// The panel is created lazily by AppDelegate and assigned here.
   weak var panel: FloatingPreviewPanel?
@@ -57,12 +59,12 @@ final class FloatingPreviewController {
     // Global monitor sees the pointer over other apps (Maccy is nonactivating).
     globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved]) {
       [weak self] _ in
-      Task { @MainActor in self?.mouseDidMove() }
+      self?.scheduleMouseUpdate()
     }
     // Local monitor covers movement over the main list panel.
     localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved]) {
       [weak self] event in
-      Task { @MainActor in self?.mouseDidMove() }
+      self?.scheduleMouseUpdate()
       return event
     }
   }
@@ -82,6 +84,20 @@ final class FloatingPreviewController {
   }
 
   // MARK: - Following
+
+  /// Called from event monitors on arbitrary threads. Coalesces bursts of
+  /// mouse-move events so we never build a backlog of MainActor tasks.
+  nonisolated private func scheduleMouseUpdate() {
+    Task { @MainActor [weak self] in
+      guard let self else { return }
+      guard !self.mouseUpdatePending else { return }
+      self.mouseUpdatePending = true
+      // Defer one turn so all events delivered in this run loop tick collapse.
+      await Task.yield()
+      self.mouseUpdatePending = false
+      self.mouseDidMove()
+    }
+  }
 
   private func mouseDidMove() {
     guard let panel, panel.isVisible else { return }

@@ -103,8 +103,20 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     let finalSize = NSSize(width: finalWidth, height: finalHeight)
 
     setContentSize(finalSize)
-    let requestedOrigin = popupPosition.origin(size: frame.size, statusBarButton: statusBarButton)
-    setFrameOrigin(constrainedToVisibleScreen(requestedOrigin, size: frame.size))
+
+    // Read the cursor once per presentation. Everything below uses this
+    // snapshot, so hovering, selecting or resizing content cannot move the
+    // window after it has been shown.
+    let mouseLocation = NSEvent.mouseLocation
+    let requestedOrigin = popupPosition.origin(
+      size: frame.size,
+      statusBarButton: statusBarButton,
+      mouseLocation: mouseLocation,
+      listColumnLeading: Popup.listColumnLeading
+    )
+    setFrameOrigin(
+      constrainedToVisibleScreen(requestedOrigin, size: frame.size, mouseLocation: mouseLocation)
+    )
     orderFrontRegardless()
     makeKey()
     isPresented = true
@@ -120,8 +132,11 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
   /// changes must not move or recenter the window, so there is no resize path.
   func verticallyResize(to newHeight: CGFloat) {}
 
-  private func constrainedToVisibleScreen(_ origin: NSPoint, size: NSSize) -> NSPoint {
-    let mouseLocation = NSEvent.mouseLocation
+  private func constrainedToVisibleScreen(
+    _ origin: NSPoint,
+    size: NSSize,
+    mouseLocation: NSPoint
+  ) -> NSPoint {
     let screen = NSScreen.screens.first { NSMouseInRect(mouseLocation, $0.frame, false) }
       ?? NSScreen.forPopup
       ?? NSScreen.main

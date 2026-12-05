@@ -26,7 +26,15 @@ enum PopupPosition: String, CaseIterable, Identifiable, CustomStringConvertible,
     }
   }
 
-  func origin(size: NSSize, statusBarButton: NSStatusBarButton?) -> NSPoint {
+  /// `mouseLocation` is supplied by the caller so a single presentation reads
+  /// the cursor exactly once. `listColumnLeading` shifts the anchor from the
+  /// window's leading edge to the first item of the right-hand list.
+  func origin(
+    size: NSSize,
+    statusBarButton: NSStatusBarButton?,
+    mouseLocation: NSPoint,
+    listColumnLeading: CGFloat = 0
+  ) -> NSPoint {
     switch self {
     case .center:
       if let frame = NSScreen.forPopup?.visibleFrame {
@@ -57,8 +65,10 @@ enum PopupPosition: String, CaseIterable, Identifiable, CustomStringConvertible,
       break
     }
 
-    let mouseLocation = NSEvent.mouseLocation
-    let point = NSPoint(x: mouseLocation.x, y: mouseLocation.y - size.height)
+    let point = NSPoint(
+      x: mouseLocation.x - listColumnLeading,
+      y: mouseLocation.y - size.height
+    )
     let screen = NSScreen.screens.first { NSMouseInRect(mouseLocation, $0.frame, false) }
     return constrained(point, ofSize: size, to: screen)
   }

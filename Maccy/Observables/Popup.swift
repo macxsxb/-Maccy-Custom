@@ -22,9 +22,21 @@ class Popup {
   static let verticalPadding: CGFloat = 5
   static let horizontalPadding: CGFloat = 5
   // The preview is a permanent left column, not a floating drawer. Keep its
-  // width fixed so changing records never changes the window or column layout.
-  static let previewWidth: CGFloat = 320
+  // width fixed for the lifetime of a presentation, but read it from the
+  // layout setting so positioning always follows the actual column width.
+  static var previewWidth: CGFloat {
+    max(200, Defaults[.fixedPreviewWidth])
+  }
+
   static let dividerWidth: CGFloat = 1
+
+  /// Distance from the window's leading edge to the first item in the right
+  /// column. Used as the mouse anchor when the popup opens at the cursor.
+  /// Derived from the live layout constants; never a hard-coded screen offset.
+  static var listColumnLeading: CGFloat {
+    previewWidth + dividerWidth + horizontalPadding
+  }
+
   static let minimumPreviewHeight: CGFloat = 150
   static let dateGroupSpacing: CGFloat = 24
 

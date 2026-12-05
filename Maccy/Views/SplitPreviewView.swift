@@ -79,29 +79,31 @@ struct SplitPreviewView: View {
 
       Divider()
 
-      ScrollView(.vertical) {
-        Group {
-          if let item = appState.previewItem {
-            PreviewItemView(item: item)
-          } else if let stack = appState.history.pasteStack,
-                    appState.navigator.pasteStackSelected {
-            PasteStackPreviewView(pasteStack: stack)
-          } else {
-            VStack(spacing: 8) {
-              Image(systemName: "doc.on.clipboard")
-                .font(.system(size: 28))
-                .foregroundStyle(.secondary)
-              Text("preview_empty")
-                .foregroundStyle(.secondary)
+      GeometryReader { viewport in
+        ScrollView(.vertical) {
+          Group {
+            if let item = appState.previewItem {
+              PreviewItemView(item: item, availableSize: viewport.size)
+            } else if let stack = appState.history.pasteStack,
+                      appState.navigator.pasteStackSelected {
+              PasteStackPreviewView(pasteStack: stack)
+            } else {
+              VStack(spacing: 8) {
+                Image(systemName: "doc.on.clipboard")
+                  .font(.system(size: 28))
+                  .foregroundStyle(.secondary)
+                Text("preview_empty")
+                  .foregroundStyle(.secondary)
+              }
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
           }
+          .frame(width: viewport.size.width, minHeight: viewport.size.height, alignment: .topLeading)
+          .padding(.horizontal, 10)
+          .padding(.vertical, 8)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
 
       Divider()
 

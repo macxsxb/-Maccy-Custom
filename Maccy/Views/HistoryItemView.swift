@@ -31,7 +31,12 @@ struct HistoryItemView: View {
   }
 
   private func performSelect() {
-    let flags = NSEvent.ModifierFlags.currentModifierFlags
+    // Read live modifier state. NSApp.currentEvent can still be the summon
+    // shortcut when a synthetic (or very fast real) click arrives, which would
+    // wrongly turn an ordinary click into a modifier copy/paste.
+    let flags = NSEvent.modifierFlags
+      .intersection(.deviceIndependentFlagsMask)
+      .subtracting([.capsLock, .numericPad, .function])
 
     if flags.contains(.command) && appState.multiSelectionEnabled {
       appState.navigator.addToSelection(item: item)

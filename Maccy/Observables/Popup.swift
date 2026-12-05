@@ -61,9 +61,9 @@ class Popup {
   // because Maccy is not active when the gesture happens.
   private var optionMonitor: Any?
   private var lastOptionDownTime: TimeInterval = 0
-  // Only the left Option key (keyCode 49) summons Maccy. The right Option
-  // (keyCode 61) is intentionally ignored.
-  private static let optionKeyCodes: Set<Int64> = [49]
+  // macOS virtual keycodes: 58 = left Option (kVK_Option), 61 = right Option.
+  // Only the left Option summons Maccy; the right one is intentionally ignored.
+  private static let optionKeyCodes: Set<Int64> = [58]
   private static let doubleOptionInterval: TimeInterval = 0.6
 
   private var state: PopupState = .toggle

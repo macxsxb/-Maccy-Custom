@@ -31,7 +31,7 @@ struct HistoryItemView: View {
   }
 
   private func performSelect() {
-    let debugLine = "\(Date()) performSelect flags=\(NSEvent.modifierFlags.rawValue) current=\(NSApp.currentEvent?.modifierFlags.rawValue ?? 0)\n"
+    let debugLine = "\(Date()) performSelect flags=\(NSEvent.modifierFlags.rawValue) current=\(NSApp.currentEvent?.modifierFlags.rawValue ?? 0) clickCount=\(NSApp.currentEvent?.clickCount ?? 0)\n"
     if let handle = FileHandle(forWritingAtPath: "/tmp/maccy-click-debug.log") {
       handle.seekToEndOfFile()
       handle.write(Data(debugLine.utf8))
@@ -39,6 +39,12 @@ struct HistoryItemView: View {
     } else {
       try? debugLine.write(toFile: "/tmp/maccy-click-debug.log", atomically: true, encoding: .utf8)
     }
+    // System double-click recognition. No custom timer or extra delay is used.
+    if (NSApp.currentEvent?.clickCount ?? 1) >= 2 {
+      appState.pasteItemOnDoubleClick(item)
+      return
+    }
+
     // Read live modifier state. NSApp.currentEvent can still be the summon
     // shortcut when a synthetic (or very fast real) click arrives, which would
     // wrongly turn an ordinary click into a modifier copy/paste.
@@ -79,9 +85,6 @@ struct HistoryItemView: View {
     }
     .accessibilityIdentifier("copy-history-item")
     .buttonAction(performSelect)
-    .onTapGesture(count: 2) {
-      appState.pasteItemOnDoubleClick(item)
-    }
     .onAppear {
       item.ensureThumbnailImage()
     }

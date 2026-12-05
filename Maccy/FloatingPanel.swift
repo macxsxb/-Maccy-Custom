@@ -4,6 +4,9 @@ import SwiftUI
 // An NSPanel subclass that implements floating panel traits.
 // https://stackoverflow.com/questions/46023769/how-to-show-a-window-without-stealing-focus-on-macos
 class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
+  // Prevents the Swift 6.2 Release optimizer from crashing in EarlyPerfInliner.
+  deinit {}
+
   var isPresented: Bool = false
   var statusBarButton: NSStatusBarButton?
   let onClose: () -> Void

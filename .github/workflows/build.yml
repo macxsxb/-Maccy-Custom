@@ -92,12 +92,12 @@ jobs:
           mkdir -p "$RUNNER_TEMP/artifacts"
           cd "$RUNNER_TEMP/DerivedData/Build/Products/Release"
           ditto -c -k --sequesterRsrc --keepParent Maccy.app \
-            "$RUNNER_TEMP/artifacts/Maccy-FloatingPreview-2.9.3-arm64-adhoc.zip"
+            "$RUNNER_TEMP/artifacts/Maccy-ImageFix-2.9.4-arm64-adhoc.zip"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Maccy-FloatingPreview-2.9.3-arm64-adhoc
-          path: ${{ runner.temp }}/artifacts/Maccy-FloatingPreview-2.9.3-arm64-adhoc.zip
+          name: Maccy-ImageFix-2.9.4-arm64-adhoc
+          path: ${{ runner.temp }}/artifacts/Maccy-ImageFix-2.9.4-arm64-adhoc.zip
           if-no-files-found: error
           retention-days: 30

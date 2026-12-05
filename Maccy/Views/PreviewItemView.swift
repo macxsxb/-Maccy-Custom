@@ -22,18 +22,6 @@ struct PreviewItemView: View {
 
   var item: HistoryItemDecorator
 
-  private var imagePlaceholderSize: NSSize {
-    NSSize(width: Popup.previewWidth - 48, height: Self.imagePreviewMaxHeight)
-  }
-
-  @ViewBuilder
-  func previewImage(content: () -> some View) -> some View {
-    content()
-      .aspectRatio(contentMode: .fit)
-      .frame(maxWidth: .infinity, maxHeight: Self.imagePreviewMaxHeight, alignment: .center)
-      .clipShape(.rect(cornerRadius: 5))
-  }
-
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       // MARK: Body — takes all remaining height, scrolls internally.
@@ -58,60 +46,51 @@ private struct PreviewBodyView: View {
   var item: HistoryItemDecorator
 
   private static let largeTextThreshold = 1_000
-  private static let imagePreviewMaxHeight: CGFloat = 320
 
-  private var imagePlaceholderSize: NSSize {
-    NSSize(width: Popup.previewWidth - 48, height: Self.imagePreviewMaxHeight)
+  /// Fits any image into the space actually available in the preview body.
+  /// `Image(nsImage:)` now carries the bitmap's real size ratio, so `.fit`
+  /// scales uniformly and leaves letterbox padding instead of stretching.
+  @ViewBuilder
+  private func fittedImage(_ image: NSImage, in area: CGSize) -> some View {
+    Image(nsImage: image)
+      .resizable()
+      .aspectRatio(contentMode: .fit)
+      .frame(width: area.width, height: area.height, alignment: .center)
+      .clipShape(.rect(cornerRadius: 5))
   }
 
   @ViewBuilder
-  func previewImage(content: () -> some View) -> some View {
-    content()
-      .aspectRatio(contentMode: .fit)
-      .frame(maxWidth: .infinity, maxHeight: Self.imagePreviewMaxHeight, alignment: .center)
-      .clipShape(.rect(cornerRadius: 5))
+  private func placeholder(in area: CGSize, failed: Bool) -> some View {
+    ZStack {
+      Color.gray.opacity(0.3)
+      if failed {
+        Image(systemName: "photo.badge.exclamationmark")
+          .symbolRenderingMode(.multicolor)
+      } else {
+        ProgressView()
+      }
+    }
+    .frame(width: area.width, height: area.height, alignment: .center)
+    .clipShape(.rect(cornerRadius: 5))
   }
 
   var body: some View {
     Group {
       if item.hasImage {
-        ScrollView {
+        GeometryReader { geo in
+          let area = CGSize(width: geo.size.width, height: geo.size.height)
           AsyncView<NSImage?, _, _>(id: item.id) {
             return await item.asyncGetPreviewImage()
           } content: { image in
             if let image = image {
-              previewImage {
-                Image(nsImage: image)
-                  .resizable()
-              }
+              fittedImage(image, in: area)
             } else {
-              previewImage {
-                ZStack {
-                  Color.gray.opacity(0.3)
-                    .frame(
-                      idealWidth: imagePlaceholderSize.width,
-                      idealHeight: imagePlaceholderSize.height
-                    )
-                  Image(systemName: "photo.badge.exclamationmark")
-                    .symbolRenderingMode(.multicolor)
-                    .frame(alignment: .center)
-                }
-              }
+              placeholder(in: area, failed: true)
             }
           } placeholder: {
-            previewImage {
-              ZStack {
-                Color.gray.opacity(0.3)
-                  .frame(
-                    idealWidth: imagePlaceholderSize.width,
-                    idealHeight: imagePlaceholderSize.height
-                  )
-                ProgressView()
-                  .frame(alignment: .center)
-              }
-            }
+            placeholder(in: area, failed: false)
           }
-          .frame(maxWidth: .infinity, alignment: .center)
+          .frame(width: area.width, height: area.height, alignment: .center)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else if item.previewText.byteCount >= Self.largeTextThreshold {

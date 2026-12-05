@@ -46,8 +46,8 @@ struct FloatingPreviewView: View {
     }
     .controlSize(.small)
     .task(id: candidateItem?.id) {
-      // Resize the panel to fit the newly selected record. The main list
-      // window is untouched.
+      // First pass uses the cached ratio if this image was decoded before,
+      // otherwise a neutral placeholder. The main list window is untouched.
       AppState.shared.floatingPreview.updateSize(for: candidateItem)
       guard let candidate = candidateItem else {
         settledItem = nil
@@ -56,6 +56,13 @@ struct FloatingPreviewView: View {
       try? await Task.sleep(for: .milliseconds(45))
       guard !Task.isCancelled else { return }
       settledItem = candidate
+    }
+    // When an image finishes decoding its true (EXIF-aware) ratio becomes
+    // available. Re-layout once with that ratio; the guard above and the
+    // debounced `previewItem` ensure a superseded record never drives size.
+    .onChange(of: previewItem?.imageAspectRatio) { _, _ in
+      guard let current = previewItem, current.id == candidateItem?.id else { return }
+      AppState.shared.floatingPreview.updateSize(for: current)
     }
   }
 }

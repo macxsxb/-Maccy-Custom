@@ -150,6 +150,17 @@ final class FloatingPreviewController {
     var newSize = Self.desiredSize(for: item)
     newSize.width = min(max(newSize.width, Popup.floatingPreviewMinWidth), Popup.floatingPreviewMaxWidth)
     newSize.height = min(max(newSize.height, Popup.floatingPreviewMinHeight), Popup.floatingPreviewMaxHeight)
+
+    // Never exceed the visible screen: on small displays shrink the panel to
+    // fit rather than letting it spill off the edge.
+    if let screen = NSScreen.screens.first(where: { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) })
+         ?? NSScreen.forPopup ?? NSScreen.main,
+       let visible = screen?.visibleFrame {
+      newSize.width = min(newSize.width, visible.width)
+      newSize.height = min(newSize.height, visible.height)
+    }
+
+    guard newSize != panelSize else { return }
     panelSize = newSize
     panel?.setContentSize(newSize)
 
@@ -166,33 +177,37 @@ final class FloatingPreviewController {
   // MARK: - Content-driven sizing
 
   static func desiredSize(for item: HistoryItemDecorator?) -> NSSize {
+    // Vertical space consumed by the fixed toolbar, the four-row metadata
+    // footer, and padding. The image body gets only what remains.
     let chrome = Popup.floatingPreviewToolbarHeight
       + Popup.floatingPreviewInfoHeight
       + Popup.verticalPadding * 2
       + 10
 
     if let item, item.hasImage {
-      // Use the already-decoded thumbnail/preview aspect ratio when available.
-      // Fall back to 4:3 before an image finishes decoding.
-      let ratio: CGFloat
-      if let image = item.previewImage ?? item.thumbnailImage, image.size.height > 0 {
-        ratio = image.size.width / image.size.height
-      } else {
-        ratio = 4.0 / 3.0
+      // Neutral ratio while decoding. Once the real bitmap lands,
+      // `imageAspectRatio` reflects its true (EXIF-aware) dimensions and the
+      // view triggers a single re-layout. No previous item's ratio is reused.
+      let ratio = item.imageAspectRatio ?? 4.0 / 3.0
+
+      // Available body area = window bounds minus toolbar/footer/padding.
+      let bodyMaxW = Popup.floatingPreviewMaxWidth - 20
+      let bodyMaxH = Popup.floatingPreviewMaxHeight - chrome
+      let bodyMinH = max(60, Popup.floatingPreviewMinHeight - chrome)
+
+      // ONE scale for both axes: size the body to the image's ratio, then
+      // shrink uniformly to fit the available box. Never stretch the short
+      // side to fill the window; letterbox instead.
+      let fitScale = min(bodyMaxW / ratio, bodyMaxH)
+      var bodyH = min(bodyMaxH, max(bodyMinH, fitScale))
+      var bodyW = ratio * bodyH
+      if bodyW > bodyMaxW {
+        // Ultra-wide: keep the ratio, let the body get shorter than bodyMinH.
+        bodyW = bodyMaxW
+        bodyH = bodyW / ratio
       }
-      let bodyMax = Popup.floatingPreviewMaxHeight - chrome
-      let bodyMin = Popup.floatingPreviewMinHeight - chrome
-      var w = min(Popup.floatingPreviewMaxWidth, max(Popup.floatingPreviewMinWidth, bodyMax * ratio))
-      var h = w / ratio
-      if h > bodyMax {
-        h = bodyMax
-        w = h * ratio
-      }
-      if h < bodyMin {
-        h = bodyMin
-        w = h * ratio
-      }
-      return NSSize(width: w.rounded(), height: (h + chrome).rounded())
+
+      return NSSize(width: (bodyW + 20).rounded(), height: (bodyH + chrome).rounded())
     }
 
     let length = item?.previewText.string.count ?? 0

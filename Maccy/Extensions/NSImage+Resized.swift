@@ -37,6 +37,17 @@ final class BoundedImageCache {
   }
 }
 
+/// A decoded image together with the display size that preserves its true
+/// aspect ratio. Building an NSImage with a fixed target size (instead of this
+/// size) relabels a 2:1 image as 1:1, which makes SwiftUI's `.aspectRatio(.fit)`
+/// squeeze it. Keeping the two together guarantees the ratio survives the
+/// hand-off from the background decoder to the main actor.
+struct DecodedImage: Sendable {
+  let cgImage: CGImage
+  /// Point size whose width/height ratio equals the decoded bitmap's ratio.
+  let displaySize: NSSize
+}
+
 /// Decodes and resizes image data entirely off the main thread using CoreGraphics
 /// (CGImage/NSBitmapImageRep are not main-actor isolated in Swift 6). The caller
 /// receives a CGImage and builds the NSImage on the main actor.
@@ -58,10 +69,15 @@ enum ImageDecodePipeline {
     }
   }
 
-  /// Decodes `data` and draws it scaled to fit `size` (in points, doubled for
-  /// Retina by the caller). Returns a Sendable CGImage so no NSImage method is
-  /// touched off the main actor.
-  static func decode(_ data: Data, to size: NSSize) async -> CGImage? {
+  /// Decodes `data` and draws it scaled to fit `size`, using ONE shared scale
+  /// factor for both axes. `NSBitmapImageRep.cgImage` already applies EXIF
+  /// orientation (verified: orientation 5-8 swaps width/height), so `sourceW`
+  /// and `sourceH` are the dimensions in the photo's display orientation.
+  ///
+  /// Returns a Sendable `DecodedImage` carrying the decoded bitmap and the
+  /// point size that matches its true ratio. No NSImage method is touched off
+  /// the main actor.
+  static func decode(_ data: Data, to size: NSSize) async -> DecodedImage? {
     await Task.detached(priority: .userInitiated) {
       guard let bitmap = NSBitmapImageRep(data: data),
             let source = bitmap.cgImage else { return nil }
@@ -70,9 +86,9 @@ enum ImageDecodePipeline {
       let sourceH = CGFloat(source.height)
       guard sourceW > 0, sourceH > 0, size.width > 0, size.height > 0 else { return nil }
 
-      let ratio = min(size.width / sourceW, size.height / sourceH)
-      // Never scale up: small icons keep their native pixel size.
-      let scale = min(ratio, 1)
+      // A single scale for both axes: never stretch one side to fill the box.
+      // Never scale up either, so small images keep their native pixels.
+      let scale = min(size.width / sourceW, size.height / sourceH, 1)
       let w = max(1, Int((sourceW * scale).rounded()))
       let h = max(1, Int((sourceH * scale).rounded()))
 
@@ -88,7 +104,15 @@ enum ImageDecodePipeline {
 
       context.interpolationQuality = .high
       context.draw(source, in: CGRect(x: 0, y: 0, width: w, height: h))
-      return context.makeImage()
+      guard let cgImage = context.makeImage() else { return nil }
+
+      // The point size MUST use the decoded w/h ratio. Using the requested
+      // `size` here is what previously relabelled a wide image as square and
+      // made SwiftUI squeeze it.
+      return DecodedImage(
+        cgImage: cgImage,
+        displaySize: NSSize(width: w, height: h)
+      )
     }.value
   }
 
@@ -102,16 +126,20 @@ enum ImageDecodePipeline {
     let pending = entries.filter { thumbnailCache.image(for: $0.key) == nil }
     guard !pending.isEmpty else { return }
     Task.detached(priority: .utility) {
-      var decoded: [(String, CGImage)] = []
+      var decoded: [(String, DecodedImage)] = []
       decoded.reserveCapacity(pending.count)
       for entry in pending {
         guard let data = await loadData(for: entry.source),
-              let cg = await decode(data, to: size) else { continue }
-        decoded.append((entry.key, cg))
+              let image = await decode(data, to: size) else { continue }
+        decoded.append((entry.key, image))
       }
       await MainActor.run {
-        for (key, cg) in decoded {
-          thumbnailCache.store(NSImage(cgImage: cg, size: size), for: key)
+        for (key, image) in decoded {
+          // Preserve the decoded ratio instead of forcing the slot size.
+          thumbnailCache.store(
+            NSImage(cgImage: image.cgImage, size: image.displaySize),
+            for: key
+          )
         }
       }
     }

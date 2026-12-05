@@ -70,6 +70,18 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   var thumbnailImage: NSImage?
   var applicationImage: ApplicationImage
 
+  /// True width/height ratio derived from this record's decoded bitmap.
+  /// Because decoded NSImages now carry their real display size, this stays
+  /// correct automatically: it is nil before decode, updates the moment decode
+  /// finishes (driving a single re-layout), and clears on cleanup. Deriving it
+  /// from the per-item image means switching records can never reuse a
+  /// previous image's ratio.
+  var imageAspectRatio: CGFloat? {
+    let image = previewImage ?? thumbnailImage
+    guard let image, image.size.height > 0 else { return nil }
+    return image.size.width / image.size.height
+  }
+
   /// Byte size shown in previews. For file-backed images it reads only file
   /// attributes, never the whole file into memory on the main thread.
   @ObservationIgnored
@@ -172,10 +184,10 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     // expensive decode both run in ImageDecodePipeline's detached tasks.
     Task { [weak self] in
       guard let data = await ImageDecodePipeline.loadData(for: source) else { return }
-      let cgImage = await ImageDecodePipeline.decode(data, to: target)
+      let decoded = await ImageDecodePipeline.decode(data, to: target)
       guard let self, self.thumbnailGeneration == generation else { return }
-      guard let cgImage else { return }
-      let image = NSImage(cgImage: cgImage, size: HistoryItemDecorator.thumbnailImageSize)
+      guard let decoded else { return }
+      let image = NSImage(cgImage: decoded.cgImage, size: decoded.displaySize)
       ImageDecodePipeline.thumbnailCache.store(image, for: key)
       self.thumbnailImage = image
     }
@@ -198,12 +210,12 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     let target = HistoryItemDecorator.previewImageSize
     let key = previewCacheKey
     guard let data = await ImageDecodePipeline.loadData(for: source) else { return nil }
-    let cgImage = await ImageDecodePipeline.decode(data, to: target)
+    let decoded = await ImageDecodePipeline.decode(data, to: target)
 
     // Drop stale results and let the caller's AsyncView task cancellation win.
     guard !Task.isCancelled, previewGeneration == generation else { return nil }
-    guard let cgImage else { return nil }
-    let image = NSImage(cgImage: cgImage, size: HistoryItemDecorator.previewImageSize)
+    guard let decoded else { return nil }
+    let image = NSImage(cgImage: decoded.cgImage, size: decoded.displaySize)
     ImageDecodePipeline.previewCache.store(image, for: key)
     previewImage = image
     return image

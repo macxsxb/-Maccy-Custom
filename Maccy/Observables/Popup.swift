@@ -30,12 +30,26 @@ class Popup {
 
   static let dividerWidth: CGFloat = 1
 
-  /// Distance from the window's leading edge to the first item in the right
-  /// column. Used as the mouse anchor when the popup opens at the cursor.
-  /// Derived from the live layout constants; never a hard-coded screen offset.
+  /// Distance from the window's leading edge to the first item in the list.
+  /// The floating-preview layout has a single list column, so the anchor is the
+  /// window's own leading inset.
   static var listColumnLeading: CGFloat {
-    previewWidth + dividerWidth + horizontalPadding
+    horizontalPadding
   }
+
+  // MARK: - Floating preview panel
+  // The preview is no longer a fixed left column. It is a separate small panel
+  // that follows the cursor and locks when the pointer enters it. These bounds
+  // keep it compact while still fitting long text and large images.
+
+  static let floatingPreviewMinWidth: CGFloat = 250
+  static let floatingPreviewMaxWidth: CGFloat = 430
+  static let floatingPreviewMinHeight: CGFloat = 190
+  static let floatingPreviewMaxHeight: CGFloat = 470
+  /// Gap between the cursor and the preview panel while following.
+  static let floatingPreviewCursorOffset: CGFloat = 26
+  static let floatingPreviewToolbarHeight: CGFloat = 33
+  static let floatingPreviewInfoHeight: CGFloat = 96
 
   static let minimumPreviewHeight: CGFloat = 150
   static let dateGroupSpacing: CGFloat = 24

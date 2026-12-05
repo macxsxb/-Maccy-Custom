@@ -118,6 +118,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     ) {
       ContentView()
     }
+
+    // Create the cursor-following preview once and bind it to the controller.
+    let previewHost = PreviewHostingView(rootView: FloatingPreviewView().environment(AppState.shared))
+    let previewPanel = FloatingPreviewPanel(contentView: previewHost)
+    AppState.shared.floatingPreview.panel = previewPanel
   }
 
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

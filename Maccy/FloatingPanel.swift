@@ -167,11 +167,13 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     // focus. This must happen once per presentation, before any hover or click.
     PasteTarget.capture()
 
+    // The list is now a single column; the preview lives in its own floating
+    // panel, so the main window no longer reserves a fixed left column.
     let contentWidth = max(
       AppState.shared.preview.minimumContentWidth,
       Defaults[.windowSize].width
     )
-    let finalWidth = contentWidth + Popup.previewWidth + Popup.dividerWidth
+    let finalWidth = contentWidth
     let finalHeight = AppState.shared.popup.heightForOpening()
     let finalSize = NSSize(width: finalWidth, height: finalHeight)
 
@@ -193,6 +195,11 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     orderFrontRegardless()
     makeKey()
     isPresented = true
+
+    // Show the cursor-following preview alongside the list.
+    AppState.shared.preview.state = .open
+    AppState.shared.floatingPreview.present()
+    AppState.shared.ensurePreviewSelection()
 
     if popupPosition == .statusItem {
       DispatchQueue.main.async {
@@ -225,12 +232,7 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
 
   func saveWindowPosition() {
     guard let screenFrame = screen?.visibleFrame else { return }
-    let contentWidth = max(
-      0,
-      frame.width - Popup.previewWidth - Popup.dividerWidth
-    )
-
-    let anchorX = frame.minX + contentWidth / 2 - screenFrame.minX
+    let anchorX = frame.minX + frame.width / 2 - screenFrame.minX
     let anchorY = frame.maxY - screenFrame.minY
     Defaults[.windowPosition] = NSPoint(
       x: anchorX / screenFrame.width,
@@ -241,7 +243,7 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
   func saveWindowFrame(frame: NSRect) {
     let contentWidth = max(
       AppState.shared.preview.minimumContentWidth,
-      frame.size.width - Popup.previewWidth - Popup.dividerWidth
+      frame.size.width
     )
     Defaults[.windowSize] = NSSize(width: contentWidth, height: frame.size.height)
     saveWindowPosition()
@@ -251,7 +253,7 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     var finalFrameSize = frameSize
     finalFrameSize.width = max(
       finalFrameSize.width,
-      Popup.previewWidth + Popup.dividerWidth + AppState.shared.preview.minimumContentWidth
+      AppState.shared.preview.minimumContentWidth
     )
     finalFrameSize.height = max(finalFrameSize.height, AppState.shared.popup.minimumHeight)
 
@@ -268,8 +270,9 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
 
   override func resignKey() {
     super.resignKey()
-    // Don't hide while a modal interaction from this panel is active.
-    if NSApp.alertWindow == nil && !AppState.shared.suppressPopupAutoClose {
+    // Don't hide while a modal interaction or the floating preview is active.
+    let previewIsKey = NSApp.keyWindow is FloatingPreviewPanel
+    if NSApp.alertWindow == nil && !previewIsKey && !AppState.shared.suppressPopupAutoClose {
       close()
     }
   }
@@ -277,6 +280,7 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
   override func close() {
     super.close()
     let appState = AppState.shared
+    appState.floatingPreview.dismiss()
     appState.preview.state = .closed
     appState.isEditingItem = false
     appState.navigator.isDragAndDropInProgress = false

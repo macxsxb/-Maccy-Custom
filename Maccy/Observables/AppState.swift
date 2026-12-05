@@ -17,6 +17,9 @@ class AppState: Sendable {
   var footer: Footer
   var navigator: NavigationManager
   var preview: SlideoutController
+  /// Cursor-following floating preview panel that replaced the fixed left
+  /// column. Size and placement are owned by this controller.
+  var floatingPreview = FloatingPreviewController()
 
   var isEditingItem: Bool = false
   private var excludedHoverCount = 0

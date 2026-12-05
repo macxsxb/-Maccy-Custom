@@ -366,7 +366,7 @@ private struct ImageCandidate: @unchecked Sendable {
   let height: CGFloat
   let byteCount: Int
 
-  var area: CGFloat { width * height }
+  nonisolated var area: CGFloat { width * height }
 }
 
 /// Decodes image data or a Finder image file off the main thread, preserving
@@ -374,7 +374,7 @@ private struct ImageCandidate: @unchecked Sendable {
 /// Thumbnails and previews are decoded independently at their own point size
 /// and screen pixel scale, so neither is derived from an already-shrunk cache.
 private enum ImageDecodePipeline {
-  static func decode(
+  nonisolated static func decode(
     _ source: ImageSource,
     displayTarget: NSSize,
     screenScale: CGFloat,
@@ -430,7 +430,7 @@ private enum ImageDecodePipeline {
     }.value
   }
 
-  private static func candidate(from data: Data) -> ImageCandidate? {
+  nonisolated private static func candidate(from data: Data) -> ImageCandidate? {
     guard NSImage(data: data) != nil,
           let bitmap = NSBitmapImageRep(data: data),
           let cgImage = bitmap.cgImage else { return nil }

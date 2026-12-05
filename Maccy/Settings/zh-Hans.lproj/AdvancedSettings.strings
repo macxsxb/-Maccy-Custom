@@ -4,8 +4,8 @@
 "TurnOffShellScript" = "defaults write org.p0deje.Maccy ignoreEvents true\n# 执行上述命令后再进行复制，然后执行\ndefaults write org.p0deje.Maccy ignoreEvents false";
 "TurnOffViaMenuIconDescription" = "您也可以按下 ⌥ 并单击菜单图标。\n要仅忽略下一个副本，请单击 ⌥⇧。";
 "TurnOffNextShellScript" = "defaults write org.p0deje.Maccy ignoreOnlyNextEvent true\n# 执行上述命令后再进行复制，只对下一次复制有效";
-"DoubleOptionToOpen" = "双击左 Option 键呼出";
-"DoubleOptionToOpenTooltip" = "在任何应用中快速按两次左 Option 键即可呼出 Maccy。";
+"DoubleOptionToOpen" = "双击左 Option 键呼出/关闭";
+"DoubleOptionToOpenTooltip" = "在任何应用中快速按两次左 Option 键即可呼出或关闭 Maccy。";
 "ClearHistoryOnQuit" = "退出时清除历史记录";
 "ClearHistoryOnQuitTooltip" = "退出应用时仅保留已置顶的项目(其他历史记录将被抛弃)。";
 "ClearSystemClipboard" = "同时清除系统剪贴板";

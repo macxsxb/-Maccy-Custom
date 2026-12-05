@@ -111,7 +111,8 @@ class Popup {
     self.optionMonitor = nil
   }
 
-  /// Opens Maccy when Option is pressed twice within a short interval.
+  /// Toggles Maccy when Option is pressed twice within a short interval:
+  /// the first double-press opens the panel, the next one closes it.
   /// Only a bare Option press counts: pressing Option together with other
   /// modifiers resets the sequence, so ⌥P/⌥⌫ and similar shortcuts are safe.
   private func handleOptionFlagsChanged(_ event: NSEvent) {
@@ -136,18 +137,22 @@ class Popup {
     if now - lastOptionDownTime <= Self.doubleOptionInterval {
       lastOptionDownTime = 0
       DispatchQueue.main.async { [weak self] in
-        self?.openByDoubleOption()
+        self?.toggleByDoubleOption()
       }
     } else {
       lastOptionDownTime = now
     }
   }
 
-  private func openByDoubleOption() {
+  private func toggleByDoubleOption() {
     guard Defaults[.doubleOptionToOpen] else { return }
     guard !AppState.shared.isEditingItem else { return }
-    guard isClosed() else { return }
-    open(height: height)
+
+    if isClosed() {
+      open(height: height)
+    } else {
+      close()
+    }
   }
 
   func open(height: CGFloat, at popupPosition: PopupPosition = Defaults[.popupPosition]) {

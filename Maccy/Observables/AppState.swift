@@ -122,6 +122,30 @@ class AppState: Sendable {
     }
   }
 
+  /// Double-click paste. The record is frozen into an immutable snapshot at
+  /// gesture time, so a list refresh, resort or pointer move cannot change the
+  /// content that gets pasted.
+  @MainActor
+  func pasteItemOnDoubleClick(_ decorator: HistoryItemDecorator) {
+    let snapshot = Clipboard.Snapshot(
+      id: decorator.id,
+      title: decorator.item.title,
+      application: decorator.item.application,
+      contents: decorator.item.contents.map { ($0.type, $0.value) }
+    )
+
+    guard let target = PasteTarget.current else { return }
+
+    Clipboard.shared.copy(
+      snapshot: snapshot,
+      removeFormatting: Defaults[.removeFormattingByDefault]
+    )
+    popup.close()
+
+    guard target.restore() else { return }
+    Clipboard.shared.paste()
+  }
+
   @MainActor
   func togglePin() {
     let items = toolbarItems

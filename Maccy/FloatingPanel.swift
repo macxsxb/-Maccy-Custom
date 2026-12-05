@@ -1,3 +1,4 @@
+import ApplicationServices
 import Defaults
 import SwiftUI
 
@@ -12,6 +13,68 @@ private final class PanelHostingView<Content: View>: NSHostingView<Content> {
 
   // Avoid an optimizer crash in Release builds for synthesized NSView deinit.
   deinit {}
+}
+
+/// The application and focused text element that were active immediately
+/// before Maccy was summoned. Double-click paste restores this target instead
+/// of relying on whatever happens to be frontmost after the panel closes.
+@MainActor
+struct PasteTarget {
+  static var current: PasteTarget?
+
+  let application: NSRunningApplication
+  let focusedElement: AXUIElement?
+
+  static func capture() {
+    guard let app = NSWorkspace.shared.frontmostApplication,
+          app.bundleIdentifier != Bundle.main.bundleIdentifier else { return }
+    let element = AXUIElementCreateApplication(app.processIdentifier).focusedElement
+    current = PasteTarget(application: app, focusedElement: element)
+  }
+
+  /// Returns true once the original app is frontmost again and its focused
+  /// element has been re-asserted. No arbitrary delay is added.
+  @discardableResult
+  func restore() -> Bool {
+    application.activate(options: [])
+
+    if let focusedElement {
+      if AXUIElementIsAttributeSettable(focusedElement, kAXFocusedAttribute as CFString, nil) {
+        AXUIElementSetAttributeValue(focusedElement, kAXFocusedAttribute as CFString, focusedElement)
+      } else {
+        AXUIElementPerformAction(focusedElement, kAXRaiseAction as CFString)
+      }
+    }
+
+    // Only wait as long as it takes the target app to actually become frontmost.
+    var ready = false
+    for _ in 0..<30 {
+      if NSWorkspace.shared.frontmostApplication?.processIdentifier == application.processIdentifier {
+        ready = true
+        break
+      }
+      usleep(10_000)
+    }
+    guard ready else { return false }
+
+    if let focusedElement,
+       let nowFocused = AXUIElementCreateApplication(application.processIdentifier).focusedElement,
+       !CFEqual(nowFocused, focusedElement) {
+      AXUIElementSetAttributeValue(focusedElement, kAXFocusedAttribute as CFString, focusedElement)
+    }
+    return true
+  }
+}
+
+private extension AXUIElement {
+  var focusedElement: AXUIElement? {
+    var value: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(self, kAXFocusedAttribute as CFString, &value) == .success,
+          let value else { return nil }
+    guard CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+    // swiftlint:disable:next force_cast
+    return (value as! AXUIElement)
+  }
 }
 
 // An NSPanel subclass that implements floating panel traits.
@@ -94,6 +157,10 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
   }
 
   func open(height: CGFloat, at popupPosition: PopupPosition = Defaults[.popupPosition]) {
+    // Snapshot the app and focused input element before the panel takes key
+    // focus. This must happen once per presentation, before any hover or click.
+    PasteTarget.capture()
+
     let contentWidth = max(
       AppState.shared.preview.minimumContentWidth,
       Defaults[.windowSize].width

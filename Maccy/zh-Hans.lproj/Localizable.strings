@@ -33,3 +33,6 @@
 "history_group_today" = "今日";
 "history_group_yesterday" = "昨日";
 "preview_empty" = "没有可预览的内容";
+"accessibility_required_title" = "需要辅助功能权限";
+"accessibility_required_message" = "双击粘贴需要辅助功能权限，才能把内容粘贴到你正在使用的应用。请在“系统设置 > 隐私与安全性 > 辅助功能”中允许 Maccy，然后重试。";
+"accessibility_required_ok" = "好";

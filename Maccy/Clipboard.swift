@@ -7,6 +7,16 @@ class Clipboard {
 
   typealias OnNewCopyHook = (HistoryItem) -> Void
 
+  /// Immutable copy of a history record taken at the moment of a double-click.
+  /// Later list refreshes, sorting or pointer movement cannot change what is
+  /// written to the pasteboard.
+  struct Snapshot {
+    let id: UUID
+    let title: String
+    let application: String?
+    let contents: [(type: String, value: Data?)]
+  }
+
   private var onNewCopyHooks: [OnNewCopyHook] = []
   var changeCount: Int
 
@@ -84,9 +94,21 @@ class Clipboard {
   @MainActor
   func copy(_ item: HistoryItem?, removeFormatting: Bool = false) {
     guard let item else { return }
+    let snapshot = Snapshot(
+      id: UUID(),
+      title: item.title,
+      application: item.application,
+      contents: item.contents.map { ($0.type, $0.value) }
+    )
+    copy(snapshot: snapshot, removeFormatting: removeFormatting)
+  }
 
+  /// Writes a previously captured snapshot. Used by double-click paste so the
+  /// record identity and content stay fixed even if the list changes.
+  @MainActor
+  func copy(snapshot: Snapshot, removeFormatting: Bool = false) {
     pasteboard.clearContents()
-    var contents = item.contents
+    var contents = snapshot.contents
 
     if removeFormatting {
       contents = clearFormatting(contents)
@@ -100,28 +122,28 @@ class Clipboard {
     // Use writeObjects for file URLs so that multiple files that are copied actually work.
     // Only do this for file URLs because it causes an issue with some other data types (like formatted text)
     // where the item is pasted more than once.
-    let fileURLItems: [NSPasteboardItem] = contents.compactMap { item in
-      guard item.type == NSPasteboard.PasteboardType.fileURL.rawValue else { return nil }
-      guard let value = item.value else { return nil }
+    let fileURLItems: [NSPasteboardItem] = contents.compactMap { content in
+      guard content.type == NSPasteboard.PasteboardType.fileURL.rawValue else { return nil }
+      guard let value = content.value else { return nil }
       let pasteItem = NSPasteboardItem()
-      pasteItem.setData(value, forType: NSPasteboard.PasteboardType(item.type))
+      pasteItem.setData(value, forType: NSPasteboard.PasteboardType(content.type))
       return pasteItem
     }
     pasteboard.writeObjects(fileURLItems)
 
     pasteboard.setString("", forType: .fromMaccy)
-    pasteboard.setString(item.application ?? "", forType: .source)
+    pasteboard.setString(snapshot.application ?? "", forType: .source)
     sync()
 
     Task {
-      Notifier.notify(body: item.title, sound: .knock)
+      Notifier.notify(body: snapshot.title, sound: .knock)
       checkForChangesInPasteboard()
     }
   }
 
   // Based on https://github.com/Clipy/Clipy/blob/develop/Clipy/Sources/Services/PasteService.swift.
   func paste() {
-    Accessibility.check()
+    guard Accessibility.check() else { return }
 
     // Add flag that left/right modifier key has been pressed.
     // See https://github.com/TermiT/Flycut/pull/18 for details.
@@ -309,8 +331,10 @@ class Clipboard {
     NSApp.hide(self)
   }
 
-  private func clearFormatting(_ contents: [HistoryItemContent]) -> [HistoryItemContent] {
-    var newContents: [HistoryItemContent] = contents
+  private func clearFormatting(
+    _ contents: [(type: String, value: Data?)]
+  ) -> [(type: String, value: Data?)] {
+    var newContents = contents
     let stringContents = contents.filter { NSPasteboard.PasteboardType($0.type) == .string }
 
     // If there is no string representation of data,

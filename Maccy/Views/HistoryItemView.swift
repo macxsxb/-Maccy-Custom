@@ -31,10 +31,17 @@ struct HistoryItemView: View {
   }
 
   private func performSelect() {
-    if NSEvent.modifierFlags.contains(.command) && appState.multiSelectionEnabled {
+    let flags = NSEvent.ModifierFlags.currentModifierFlags
+
+    if flags.contains(.command) && appState.multiSelectionEnabled {
       appState.navigator.addToSelection(item: item)
+    } else if flags.isEmpty {
+      // A plain click only selects. Copying/pasting must wait for the system
+      // double-click on this same row, otherwise the panel closes before the
+      // second click can arrive.
+      appState.navigator.selectWithoutScrolling(id: item.id)
     } else {
-      let flags = NSEvent.ModifierFlags.currentModifierFlags
+      // Modifier-click keeps the original copy/paste shortcuts.
       Task {
         appState.history.select(item, flags: flags)
       }
@@ -59,6 +66,9 @@ struct HistoryItemView: View {
     }
     .accessibilityIdentifier("copy-history-item")
     .buttonAction(performSelect)
+    .onTapGesture(count: 2) {
+      appState.pasteItemOnDoubleClick(item)
+    }
     .onAppear {
       item.ensureThumbnailImage()
     }

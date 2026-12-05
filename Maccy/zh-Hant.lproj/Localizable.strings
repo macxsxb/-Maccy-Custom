@@ -33,3 +33,6 @@
 "history_group_today" = "今日";
 "history_group_yesterday" = "昨日";
 "preview_empty" = "沒有可預覽的內容";
+"accessibility_required_title" = "需要輔助使用權限";
+"accessibility_required_message" = "雙擊貼上需要輔助使用權限，才能把內容貼上到你正在使用的 App。請在「系統設定 > 隱私權與安全性 > 輔助使用」中允許 Maccy，然後重試。";
+"accessibility_required_ok" = "好";

@@ -26,3 +26,6 @@
 "history_group_today" = "Today";
 "history_group_yesterday" = "Yesterday";
 "preview_empty" = "Nothing to preview";
+"accessibility_required_title" = "Accessibility permission required";
+"accessibility_required_message" = "Maccy needs Accessibility access to paste into the app you were using. Enable Maccy in System Settings > Privacy & Security > Accessibility, then try again.";
+"accessibility_required_ok" = "OK";

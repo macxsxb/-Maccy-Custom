@@ -111,17 +111,23 @@ class Popup {
     self.optionMonitor = nil
   }
 
-  /// Toggles Maccy when Option is pressed twice within a short interval:
-  /// the first double-press opens the panel, the next one closes it.
-  /// Only a bare Option press counts: pressing Option together with other
-  /// modifiers resets the sequence, so ⌥P/⌥⌫ and similar shortcuts are safe.
+  /// Global monitor entry point. When the panel is open it is the key window,
+  /// so follow-up Option events become local instead; see handleFlagsChanged.
   private func handleOptionFlagsChanged(_ event: NSEvent) {
-    guard Defaults[.doubleOptionToOpen] else { return }
-    guard Self.optionKeyCodes.contains(Int64(event.keyCode)) else { return }
+    _ = recordDoubleOptionPress(event)
+  }
+
+  /// Shared double-tap detector used by both the global monitor and the
+  /// local event monitor. The first double-press opens the panel, the next
+  /// one closes it. Only a bare left Option press counts.
+  @discardableResult
+  private func recordDoubleOptionPress(_ event: NSEvent) -> Bool {
+    guard Defaults[.doubleOptionToOpen] else { return false }
+    guard Self.optionKeyCodes.contains(Int64(event.keyCode)) else { return false }
 
     // Only react when Option is being pressed down, not when it is released.
     let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-    guard flags.contains(.option) else { return }
+    guard flags.contains(.option) else { return false }
     // Caps Lock is deliberately not treated as an "other" modifier: many
     // users keep it on (or use it to switch input methods), and rejecting it
     // made the double-Option gesture silently fail. ⌥⇧/⌥⌘/⌥⌃ stay excluded.
@@ -130,7 +136,7 @@ class Popup {
       flags.contains(.shift)
     guard !hasOtherModifiers else {
       lastOptionDownTime = 0
-      return
+      return false
     }
 
     let now = event.timestamp
@@ -139,9 +145,11 @@ class Popup {
       DispatchQueue.main.async { [weak self] in
         self?.toggleByDoubleOption()
       }
-    } else {
-      lastOptionDownTime = now
+      return true
     }
+
+    lastOptionDownTime = now
+    return false
   }
 
   private func toggleByDoubleOption() {
@@ -308,6 +316,12 @@ class Popup {
   }
 
   private func handleFlagsChanged(_ event: NSEvent) -> NSEvent? {
+    // Once the panel is key, Option events arrive here instead of the global
+    // monitor. Handle the same double-tap gesture so it can also close us.
+    if state == .toggle, recordDoubleOptionPress(event) {
+      return event
+    }
+
     // If we are in cycle mode, releasing modifiers triggers a selection
     if state == .cycle && allModifiersReleased(event) {
       let modifierFlags = NSEvent.ModifierFlags.currentModifierFlags

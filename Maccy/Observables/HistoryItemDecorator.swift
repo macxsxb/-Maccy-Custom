@@ -160,9 +160,10 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     // itself runs in ImageDecodePipeline's detached task off the main thread.
     Task { [weak self] in
       guard let data else { return }
-      let decoded = await ImageDecodePipeline.decode(data, to: target)
+      let cgImage = await ImageDecodePipeline.decode(data, to: target)
       guard let self, self.thumbnailGeneration == generation else { return }
-      guard let image = decoded?.image else { return }
+      guard let cgImage else { return }
+      let image = NSImage(cgImage: cgImage, size: HistoryItemDecorator.thumbnailImageSize)
       ImageDecodePipeline.thumbnailCache.store(image, for: key)
       self.thumbnailImage = image
     }
@@ -184,11 +185,12 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     let generation = previewGeneration
     let target = HistoryItemDecorator.previewImageSize
     let key = previewCacheKey
-    let decoded = await ImageDecodePipeline.decode(data, to: target)
+    let cgImage = await ImageDecodePipeline.decode(data, to: target)
 
     // Drop stale results and let the caller's AsyncView task cancellation win.
     guard !Task.isCancelled, previewGeneration == generation else { return nil }
-    guard let image = decoded?.image else { return nil }
+    guard let cgImage else { return nil }
+    let image = NSImage(cgImage: cgImage, size: HistoryItemDecorator.previewImageSize)
     ImageDecodePipeline.previewCache.store(image, for: key)
     previewImage = image
     return image

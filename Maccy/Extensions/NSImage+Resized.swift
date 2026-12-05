@@ -1,12 +1,6 @@
 import AppKit
 import Foundation
 
-/// NSImage is not Sendable, but a decoded image is immutable once produced and
-/// safe to move back to the main actor. This wrapper only crosses actor bounds.
-struct SendableNSImage: @unchecked Sendable {
-  let image: NSImage
-}
-
 /// Bounded, thread-safe image cache. NSCache evicts under memory pressure and
 /// honours both a count and a cost limit, so thumbnail/preview memory cannot
 /// grow without bound as the history grows.
@@ -35,17 +29,44 @@ final class BoundedImageCache {
   }
 }
 
-/// Decodes and resizes image data off the main thread. Each call runs in a
-/// detached task so scrolling and hover never wait on image decoding. Request
-/// cancellation is honoured by callers via `Task.isCancelled` / generation ids.
+/// Decodes and resizes image data entirely off the main thread using CoreGraphics
+/// (CGImage/NSBitmapImageRep are not main-actor isolated in Swift 6). The caller
+/// receives a CGImage and builds the NSImage on the main actor.
 enum ImageDecodePipeline {
   static let thumbnailCache = BoundedImageCache(countLimit: 240, costLimit: 48 * 1024 * 1024)
   static let previewCache = BoundedImageCache(countLimit: 48, costLimit: 96 * 1024 * 1024)
 
-  static func decode(_ data: Data, to size: NSSize) async -> SendableNSImage? {
+  /// Decodes `data` and draws it scaled to fit `size` (in points, doubled for
+  /// Retina by the caller). Returns a Sendable CGImage so no NSImage method is
+  /// touched off the main actor.
+  static func decode(_ data: Data, to size: NSSize) async -> CGImage? {
     await Task.detached(priority: .userInitiated) {
-      guard let source = NSImage(data: data) else { return nil }
-      return SendableNSImage(image: source.resized(to: size))
+      guard let bitmap = NSBitmapImageRep(data: data),
+            let source = bitmap.cgImage else { return nil }
+
+      let sourceW = CGFloat(source.width)
+      let sourceH = CGFloat(source.height)
+      guard sourceW > 0, sourceH > 0, size.width > 0, size.height > 0 else { return nil }
+
+      let ratio = min(size.width / sourceW, size.height / sourceH)
+      // Never scale up: small icons keep their native pixel size.
+      let scale = min(ratio, 1)
+      let w = max(1, Int((sourceW * scale).rounded()))
+      let h = max(1, Int((sourceH * scale).rounded()))
+
+      guard let context = CGContext(
+        data: nil,
+        width: w,
+        height: h,
+        bitsPerComponent: 8,
+        bytesPerRow: 0,
+        space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
+      ) else { return nil }
+
+      context.interpolationQuality = .high
+      context.draw(source, in: CGRect(x: 0, y: 0, width: w, height: h))
+      return context.makeImage()
     }.value
   }
 }

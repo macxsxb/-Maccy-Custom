@@ -42,8 +42,12 @@ class Popup {
   // that follows the cursor and locks when the pointer enters it. These bounds
   // keep it compact while still fitting long text and large images.
 
+  /// Comfortable minimum width for the single list column now that the fixed
+  /// preview column is gone. Keeps file names and dates readable.
+  static let minimumListWidth: CGFloat = 420
+
   static let floatingPreviewMinWidth: CGFloat = 250
-  static let floatingPreviewMaxWidth: CGFloat = 430
+  static let floatingPreviewMaxWidth: CGFloat = 560
   static let floatingPreviewMinHeight: CGFloat = 190
   static let floatingPreviewMaxHeight: CGFloat = 470
   /// Gap between the cursor and the preview panel while following.

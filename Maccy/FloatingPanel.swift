@@ -170,7 +170,7 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     // The list is now a single column; the preview lives in its own floating
     // panel, so the main window no longer reserves a fixed left column.
     let contentWidth = max(
-      AppState.shared.preview.minimumContentWidth,
+      Popup.minimumListWidth,
       Defaults[.windowSize].width
     )
     let finalWidth = contentWidth
@@ -242,7 +242,7 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
 
   func saveWindowFrame(frame: NSRect) {
     let contentWidth = max(
-      AppState.shared.preview.minimumContentWidth,
+      Popup.minimumListWidth,
       frame.size.width
     )
     Defaults[.windowSize] = NSSize(width: contentWidth, height: frame.size.height)
@@ -253,7 +253,7 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     var finalFrameSize = frameSize
     finalFrameSize.width = max(
       finalFrameSize.width,
-      AppState.shared.preview.minimumContentWidth
+      Popup.minimumListWidth
     )
     finalFrameSize.height = max(finalFrameSize.height, AppState.shared.popup.minimumHeight)
 

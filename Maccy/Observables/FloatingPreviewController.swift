@@ -147,7 +147,9 @@ final class FloatingPreviewController {
   /// content-driven but bounded, so switching records never changes the main
   /// list window or its position.
   func updateSize(for item: HistoryItemDecorator?) {
-    let newSize = Self.desiredSize(for: item)
+    var newSize = Self.desiredSize(for: item)
+    newSize.width = min(max(newSize.width, Popup.floatingPreviewMinWidth), Popup.floatingPreviewMaxWidth)
+    newSize.height = min(max(newSize.height, Popup.floatingPreviewMinHeight), Popup.floatingPreviewMaxHeight)
     panelSize = newSize
     panel?.setContentSize(newSize)
 

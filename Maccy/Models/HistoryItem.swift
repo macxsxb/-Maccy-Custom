@@ -219,7 +219,9 @@ class HistoryItem {
     localImageFileURL != nil && !universalClipboardImage
   }
 
-  private static let imageFileExtensions: Set<String> = ["png", "jpg", "jpeg", "tiff", "tif", "heic", "gif", "bmp"]
+  private static let imageFileExtensions: Set<String> = [
+    "png", "jpg", "jpeg", "tiff", "tif", "heic", "heif", "heics", "heifs", "gif", "bmp"
+  ]
 
   var image: NSImage? {
     if let img = cachedDecodedImage {

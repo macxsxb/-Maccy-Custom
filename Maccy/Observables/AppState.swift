@@ -127,6 +127,14 @@ class AppState: Sendable {
   /// content that gets pasted.
   @MainActor
   func pasteItemOnDoubleClick(_ decorator: HistoryItemDecorator) {
+    let debugLine = "\(Date()) pasteItemOnDoubleClick id=\(decorator.id)\n"
+    if let handle = FileHandle(forWritingAtPath: "/tmp/maccy-click-debug.log") {
+      handle.seekToEndOfFile()
+      handle.write(Data(debugLine.utf8))
+      handle.closeFile()
+    } else {
+      try? debugLine.write(toFile: "/tmp/maccy-click-debug.log", atomically: true, encoding: .utf8)
+    }
     let snapshot = Clipboard.Snapshot(
       id: decorator.id,
       title: decorator.item.title,

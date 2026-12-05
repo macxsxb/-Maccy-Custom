@@ -162,11 +162,6 @@ class Popup {
       return event
     }
 
-    if panel.firstResponder is NSTextView || panel.firstResponder is NSTextField {
-      lastClickTime = 0
-      return event
-    }
-
     // Ignore clicks in the fixed preview pane. Only records in the list paste.
     let split = AppState.shared.split
     let previewWidth = split.previewWidth(for: panel.frame.width)

@@ -76,7 +76,7 @@ struct HistoryItemView: View {
     // The last record (next == nil) has no divider, and the seam inside a
     // connected multi-selection block stays clean.
     .overlay(alignment: .bottom) {
-      if let next, !(isSelected && next.isSelected) {
+      if let next, !(item.isSelected && next.isSelected) {
         Rectangle()
           .fill(Color.secondary.opacity(0.22))
           .frame(height: 0.5)

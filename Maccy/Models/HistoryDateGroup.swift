@@ -44,14 +44,13 @@ enum HistoryDateRow: Identifiable {
     previous: HistoryItemDecorator?,
     current: HistoryItemDecorator,
     next: HistoryItemDecorator?,
-    index: Int,
-    displayNumber: Int
+    index: Int
   )
 
   var id: String {
     switch self {
     case .header(let key, _, _): return "date-header-\(key)"
-    case .item(_, let item, _, _, _): return "history-item-\(item.id.uuidString)"
+    case .item(_, let item, _, _): return "history-item-\(item.id.uuidString)"
     }
   }
 }

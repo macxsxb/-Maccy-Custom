@@ -125,6 +125,20 @@ struct HistoryListView: View {
     // then bottom pins. Numbering never restarts at a date header.
     let topPinCount = topPinsVisible ? pinnedItems.count : 0
     let bottomPinStartNumber = topPinCount + unpinnedItems.count
+    // Assign ordinals in the exact visible order. Headers don't consume a
+    // number, so records keep counting across date sections and top pins.
+    let numberedRows: [(row: HistoryDateRow, number: Int)] = {
+      var number = topPinCount
+      return appState.history.groupedRows.map { row in
+        switch row {
+        case .item:
+          number += 1
+          return (row, number)
+        case .header:
+          return (row, 0)
+        }
+      }
+    }()
     let historyEmpty = unpinnedItems.isEmpty
     let topSeparatorVisible = !historyEmpty && (topPinsVisible || pasteStackVisible)
     let bottomSeparatorVisible = !historyEmpty && bottomPinsVisible
@@ -160,18 +174,18 @@ struct HistoryListView: View {
         // One flat lazy stack: date headers are display-only rows and never
         // participate in selection, shortcuts or VoiceOver navigation.
         LazyVStack(spacing: 0) {
-          ForEach(appState.history.groupedRows) { row in
-            switch row {
+          ForEach(numberedRows, id: \.row.id) { numberedRow in
+            switch numberedRow.row {
             case .header(_, let title, let first):
               HistorySectionHeaderView(title: title)
                 .padding(.top, first ? 0 : 12)
-            case .item(let previous, let item, let next, let index, let displayNumber):
+            case .item(let previous, let item, let next, let index):
               HistoryItemView(
                 item: item,
                 previous: previous,
                 next: next,
                 index: index,
-                displayNumber: displayNumber
+                displayNumber: numberedRow.number
               )
             }
           }

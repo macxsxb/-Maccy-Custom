@@ -213,7 +213,12 @@ class Clipboard {
     // so it's better to merge all data into a single record.
     // - https://github.com/p0deje/Maccy/issues/78
     // - https://github.com/p0deje/Maccy/issues/472
-    var contents = [HistoryItemContent]()
+    //
+    // Finder is different: selecting multiple files/images and pressing ⌘C
+    // puts one .fileURL pasteboard item per file. Keep those items separate so
+    // each file becomes its own history record. We only read the pasteboard
+    // here — the original multi-file clipboard is never overwritten.
+    var contentsPerItem = [[HistoryItemContent]]()
     pasteboard.pasteboardItems?.forEach({ item in
       var types = Set(item.types)
       if types.contains(.string) && isEmptyString(item) && !richText(item) {
@@ -235,26 +240,43 @@ class Clipboard {
         types = types.subtracting([.microsoftLinkSource, .microsoftObjectLink, .pdf])
       }
 
-      types.forEach { type in
-        contents.append(HistoryItemContent(type: type.rawValue, value: item.data(forType: type)))
+      let contents = types.compactMap { type -> HistoryItemContent? in
+        guard let data = item.data(forType: type) else { return nil }
+        return HistoryItemContent(type: type.rawValue, value: data)
+      }
+      if !contents.isEmpty {
+        contentsPerItem.append(contents)
       }
     })
 
-    guard !contents.isEmpty else {
+    guard !contentsPerItem.isEmpty else {
       return
     }
 
-    let historyItem = HistoryItem(contents: contents)
-
-    if #unavailable(macOS 15.0) {
-      // On macOS 14 the history item needs to be inserted into storage directly after creating it.
-      try? History.shared.insertIntoStorage(historyItem)
+    let fileURLType = NSPasteboard.PasteboardType.fileURL.rawValue
+    let fileRecords = contentsPerItem.filter { contents in
+      contents.contains { $0.type == fileURLType }
     }
+    let isMultiFileCopy = fileRecords.count > 1 &&
+      contentsPerItem.allSatisfy { $0.contains { $0.type == fileURLType } }
 
-    historyItem.application = sourceApp?.bundleIdentifier
-    historyItem.title = historyItem.generateTitle()
+    let records: [[HistoryItemContent]] = isMultiFileCopy
+      ? contentsPerItem
+      : [contentsPerItem.flatMap { $0 }]
 
-    onNewCopyHooks.forEach({ $0(historyItem) })
+    for contents in records where !contents.isEmpty {
+      let historyItem = HistoryItem(contents: contents)
+
+      if #unavailable(macOS 15.0) {
+        // On macOS 14 the history item needs to be inserted into storage directly after creating it.
+        try? History.shared.insertIntoStorage(historyItem)
+      }
+
+      historyItem.application = sourceApp?.bundleIdentifier
+      historyItem.title = historyItem.generateTitle()
+
+      onNewCopyHooks.forEach({ $0(historyItem) })
+    }
   }
 
   private func shouldIgnore(_ types: Set<NSPasteboard.PasteboardType>) -> Bool {

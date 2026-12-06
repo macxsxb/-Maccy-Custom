@@ -6,6 +6,7 @@ struct HistoryItemView: View {
   var previous: HistoryItemDecorator?
   var next: HistoryItemDecorator?
   var index: Int
+  var displayNumber: Int? = nil
 
   private var selectionAppearance: SelectionAppearance {
     let previousSelected = previous?.isSelected ?? false
@@ -52,6 +53,7 @@ struct HistoryItemView: View {
       shortcuts: item.shortcuts,
       isSelected: item.isSelected,
       selectionIndex: item.multiSelectionIndex,
+      displayNumber: displayNumber,
       selectionAppearance: selectionAppearance,
       accessibilityLabel: item.accessibilityLabel
     ) {

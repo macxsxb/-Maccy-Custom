@@ -121,6 +121,10 @@ struct HistoryListView: View {
   var body: some View {
     let topPinsVisible = pinTo == .top && pinsVisible
     let bottomPinsVisible = pinTo == .bottom && pinsVisible
+    // Ordinals follow the visible order: top pins, then the scrolled history,
+    // then bottom pins. Numbering never restarts at a date header.
+    let topPinCount = topPinsVisible ? pinnedItems.count : 0
+    let bottomPinStartNumber = topPinCount + unpinnedItems.count
     let historyEmpty = unpinnedItems.isEmpty
     let topSeparatorVisible = !historyEmpty && (topPinsVisible || pasteStackVisible)
     let bottomSeparatorVisible = !historyEmpty && bottomPinsVisible
@@ -138,7 +142,7 @@ struct HistoryListView: View {
       }
 
       if topPinsVisible {
-        PinsView(items: pinnedItems)
+        PinsView(items: pinnedItems, startNumber: 0)
       }
 
       if topSeparatorVisible {
@@ -161,8 +165,14 @@ struct HistoryListView: View {
             case .header(_, let title, let first):
               HistorySectionHeaderView(title: title)
                 .padding(.top, first ? 0 : 12)
-            case .item(let previous, let item, let next, let index):
-              HistoryItemView(item: item, previous: previous, next: next, index: index)
+            case .item(let previous, let item, let next, let index, let displayNumber):
+              HistoryItemView(
+                item: item,
+                previous: previous,
+                next: next,
+                index: index,
+                displayNumber: displayNumber
+              )
             }
           }
         }
@@ -221,7 +231,7 @@ struct HistoryListView: View {
       }
 
       if bottomPinsVisible {
-        PinsView(items: pinnedItems)
+        PinsView(items: pinnedItems, startNumber: bottomPinStartNumber)
       }
     }
     .padding(.bottom, bottomPinsVisible ? bottomPadding : 0)

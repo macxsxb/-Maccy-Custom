@@ -39,6 +39,8 @@ struct ListItemView<Title: View, ID: Hashable>: View {
   var shortcuts: [KeyShortcut]
   var isSelected: Bool
   var selectionIndex: Int?
+  // Permanent, display-only ordinal shown before every history record.
+  var displayNumber: Int?
   var help: LocalizedStringKey?
   var selectionAppearance: SelectionAppearance = .none
   // Complete description used when the row's visual content is hidden from accessibility.
@@ -54,8 +56,28 @@ struct ListItemView<Title: View, ID: Hashable>: View {
     selectionIndex.map { "\($0 + 1)" }
   }
 
+  // Half the height of one text line. Pinning the row's alignment guide to
+  // the first line keeps the ordinal, app icon and shortcuts beside line one
+  // when a record wraps to two lines, without shifting one-line rows.
+  private static let firstLineHalfHeight: CGFloat = (NSFont.systemFontSize + 3) / 2
+
   var body: some View {
     HStack(spacing: 0) {
+      if let displayNumber {
+        // Small, low-key ordinal. The row alignment guide pins it to the
+        // first text line when an entry wraps; the fixed width keeps all
+        // ordinals in one column across date sections.
+        Text("\(displayNumber)")
+          .font(.system(size: NSFont.systemFontSize - 2))
+          .foregroundStyle(
+            isSelected ? Color.white.opacity(0.92) : Color.secondary.opacity(0.75)
+          )
+          .frame(width: 20, alignment: .trailing)
+          .padding(.leading, 6)
+          .padding(.trailing, 4)
+          .accessibilityHidden(true)
+      }
+
       if showIcons, let appIcon {
         VStack {
           Spacer(minLength: 0)
@@ -101,7 +123,15 @@ struct ListItemView<Title: View, ID: Hashable>: View {
       } else {
         ListItemTitleView(attributedTitle: attributedTitle, title: title)
           .accessibilityHidden(true)
+          // Let the text consume the space left by the ordinal and the
+          // trailing shortcuts; two-line rows grow the row and selection
+          // background naturally via minHeight below.
+          .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+          .padding(.vertical, 3)
           .padding(.trailing, 5)
+          .alignmentGuide(.center) { dimensions in
+            min(dimensions[.center], dimensions[.top] + Self.firstLineHalfHeight)
+          }
       }
 
       Spacer()

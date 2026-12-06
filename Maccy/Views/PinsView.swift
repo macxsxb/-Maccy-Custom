@@ -9,6 +9,9 @@ struct PinsView: View {
   @Environment(AppState.self) private var appState
 
   var items: [HistoryItemDecorator]
+  // Number of records shown before this block, so top/bottom pins continue
+  // the same sequence as the scrolled history instead of restarting at 1.
+  var startNumber: Int = 0
   @State private var draggedItems: [HistoryItemDecorator] = []
 
   private var isDragAndDropEnabled: Bool {
@@ -23,7 +26,8 @@ struct PinsView: View {
             item: item,
             previous: prev,
             next: next,
-            index: index
+            index: index,
+            displayNumber: startNumber + index + 1
           )
           .draggableItem(item)
         }
@@ -36,7 +40,8 @@ struct PinsView: View {
                 item: item,
                 previous: prev,
                 next: next,
-                index: index
+                index: index,
+                displayNumber: startNumber + index + 1
               )
             }
             .background(.regularMaterial)
@@ -59,7 +64,8 @@ struct PinsView: View {
             item: item,
             previous: prev,
             next: next,
-            index: index
+            index: index,
+            displayNumber: startNumber + index + 1
           )
         }
       }

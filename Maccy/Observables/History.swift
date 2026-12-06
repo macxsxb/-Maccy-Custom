@@ -56,6 +56,9 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       }
     }
 
+    // Ordinals follow the visible order of unpinned records and keep counting
+    // across date headers; only the row display uses them.
+    var displayNumber = 1
     for (sectionIndex, section) in groups.enumerated() {
       rows.append(.header(key: section.key, title: section.title, first: sectionIndex == 0))
       let sectionItems = section.items
@@ -65,9 +68,11 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
             previous: index > 0 ? sectionItems[index - 1] : nil,
             current: item,
             next: index < sectionItems.count - 1 ? sectionItems[index + 1] : nil,
-            index: index
+            index: index,
+            displayNumber: displayNumber
           )
         )
+        displayNumber += 1
       }
     }
 

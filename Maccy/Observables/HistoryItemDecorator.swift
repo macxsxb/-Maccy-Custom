@@ -223,7 +223,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     let target = Self.thumbnailImageSize
     let scale = Self.imageScale
     let key = Self.cacheKey(version: Self.thumbnailCacheVersion, size: target, scale: scale)
-    let sharedKey = "\(ObjectIdentifier(item.item))-\(key)"
+    let sharedKey = "\(ObjectIdentifier(item))-\(key)"
 
     if thumbnailCacheKey == key {
       if thumbnailImage != nil || thumbnailImageGenerationTask != nil { return }
@@ -438,7 +438,9 @@ private enum ImageSource: @unchecked Sendable {
 }
 
 private struct ImageCandidate: @unchecked Sendable {
-  let source: CGImageSource
+  // Store only Sendable values. The CGImageSource is created inside the
+  // detached decode task so it never crosses an actor boundary.
+  let data: Data
   let width: CGFloat
   let height: CGFloat
   let byteCount: Int
@@ -495,9 +497,10 @@ private enum ImageDecodePipeline {
         kCGImageSourceCreateThumbnailWithTransform: true,
         kCGImageSourceShouldCacheImmediately: true
       ]
-      guard let cgImage = CGImageSourceCreateThumbnailAtIndex(
-        best.source, 0, options as CFDictionary
-      ) else { return nil }
+      guard let thumbnailSource = CGImageSourceCreateWithData(best.data as CFData, nil),
+            let cgImage = CGImageSourceCreateThumbnailAtIndex(
+              thumbnailSource, 0, options as CFDictionary
+            ) else { return nil }
 
       // Size from the pixels we actually got, so the aspect ratio is never
       // stretched by ImageIO's rounding of the max-pixel limit.
@@ -521,7 +524,7 @@ private enum ImageDecodePipeline {
           let pixelHeight = properties[kCGImagePropertyPixelHeight] as? Int,
           pixelWidth > 0, pixelHeight > 0 else { return nil }
     return ImageCandidate(
-      source: source,
+      data: data,
       width: CGFloat(pixelWidth),
       height: CGFloat(pixelHeight),
       byteCount: data.count

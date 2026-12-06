@@ -1,6 +1,10 @@
 import Defaults
 import SwiftUI
 
+// Half the height of one text line. Used to pin the row's vertical alignment
+// guide to the first line when a record wraps to two lines.
+private let listItemFirstLineHalfHeight: CGFloat = (NSFont.systemFontSize + 3) / 2
+
 enum SelectionAppearance {
   case none
   case topConnection
@@ -55,11 +59,6 @@ struct ListItemView<Title: View, ID: Hashable>: View {
   private var displaySelectionIndex: String? {
     selectionIndex.map { "\($0 + 1)" }
   }
-
-  // Half the height of one text line. Pinning the row's alignment guide to
-  // the first line keeps the ordinal, app icon and shortcuts beside line one
-  // when a record wraps to two lines, without shifting one-line rows.
-  private static let firstLineHalfHeight: CGFloat = (NSFont.systemFontSize + 3) / 2
 
   var body: some View {
     HStack(spacing: 0) {
@@ -129,8 +128,11 @@ struct ListItemView<Title: View, ID: Hashable>: View {
           .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
           .padding(.vertical, 3)
           .padding(.trailing, 5)
-          .alignmentGuide(.center) { dimensions in
-            min(dimensions[.center], dimensions[.top] + Self.firstLineHalfHeight)
+          .alignmentGuide(VerticalAlignment.center) { dimensions in
+            min(
+              dimensions[VerticalAlignment.center],
+              dimensions[VerticalAlignment.top] + listItemFirstLineHalfHeight
+            )
           }
       }
 

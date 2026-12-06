@@ -70,5 +70,19 @@ struct HistoryItemView: View {
     .accessibilityAction(named: Text("history_item_delete_action")) {
       appState.history.delete(item)
     }
+    // Hairline divider on the shared edge with the next record. Drawn as an
+    // overlay so it consumes no layout height: the row keeps its existing
+    // content padding as the only breathing room above and below the line.
+    // The last record (next == nil) has no divider, and the seam inside a
+    // connected multi-selection block stays clean.
+    .overlay(alignment: .bottom) {
+      if let next, !(isSelected && next.isSelected) {
+        Rectangle()
+          .fill(Color.secondary.opacity(0.22))
+          .frame(height: 0.5)
+          .padding(.horizontal, 14)
+          .accessibilityHidden(true)
+      }
+    }
   }
 }

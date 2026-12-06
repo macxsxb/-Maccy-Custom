@@ -1,5 +1,58 @@
+import AppKit
 import Defaults
 import SwiftUI
+
+/// Scales the native scroll delta for the history list only.
+///
+/// This is deliberately not an animation-based smoother: every wheel/trackpad
+/// event keeps its own phase and timing, so start/stop, inertia and hit-testing
+/// remain completely native — the list simply travels ~20% less per gesture.
+/// Events over the left preview or the divider are passed through untouched.
+private final class HistoryScrollTuner {
+  static let shared = HistoryScrollTuner()
+
+  private let factor: CGFloat = 0.8
+  private var monitor: Any?
+
+  func install() {
+    guard monitor == nil else { return }
+    monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel]) { [weak self] event in
+      self?.scaledEvent(for: event) ?? event
+    }
+  }
+
+  private func scaledEvent(for event: NSEvent) -> NSEvent? {
+    guard let window = event.window,
+          window.identifier == NSUserInterfaceItemIdentifier(Bundle.main.bundleIdentifier ?? ""),
+          let contentView = window.contentView,
+          event.locationInWindow.x >= listMinX(in: contentView),
+          let cgEvent = event.cgEvent else { return event }
+
+    // Mutate the original CGEvent in place so all private routing information
+    // (target window, source, location) survives; only the delta fields change.
+    // Snapshot first: writing a line-delta field also writes the fixed-point
+    // field, so reading while writing would compound the scale.
+    let lineY = cgEvent.getIntegerValueField(.scrollWheelEventDeltaAxis1)
+    let lineX = cgEvent.getIntegerValueField(.scrollWheelEventDeltaAxis2)
+    let fixedY = cgEvent.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)
+    let fixedX = cgEvent.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2)
+    let pointY = cgEvent.getDoubleValueField(.scrollWheelEventPointDeltaAxis1)
+    let pointX = cgEvent.getDoubleValueField(.scrollWheelEventPointDeltaAxis2)
+
+    cgEvent.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: Int64((CGFloat(lineY) * factor).rounded()))
+    cgEvent.setIntegerValueField(.scrollWheelEventDeltaAxis2, value: Int64((CGFloat(lineX) * factor).rounded()))
+    cgEvent.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: fixedY * factor)
+    cgEvent.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: fixedX * factor)
+    cgEvent.setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: pointY * factor)
+    cgEvent.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: pointX * factor)
+
+    return NSEvent(cgEvent: cgEvent) ?? event
+  }
+
+  private func listMinX(in view: NSView) -> CGFloat {
+    AppState.shared.split.previewWidth(for: view.bounds.width) + SplitViewController.dividerWidth
+  }
+}
 
 struct HistoryListView: View {
   @Binding var searchQuery: String
@@ -159,6 +212,7 @@ struct HistoryListView: View {
       .contentMargins(.top, scrollTopPadding, for: .scrollIndicators)
       .contentMargins(.bottom, scrollBottomPadding, for: .scrollIndicators)
     }
+    .onAppear { HistoryScrollTuner.shared.install() }
     .accessibilityIdentifier("history-scroll-view")
 
     VStack(spacing: 0) {

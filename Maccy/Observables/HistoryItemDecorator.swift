@@ -1,8 +1,62 @@
 import AppKit
 import Defaults
 import Foundation
+import ImageIO
 import Observation
 import Sauce
+
+/// Shared decoded-thumbnail cache. Rows are recreated lazily while scrolling;
+/// keeping decoded images here means revisiting a row never re-reads or
+/// re-decodes its source data. Keys include the item identity, target size and
+/// screen scale, so a size change naturally misses without manual invalidation.
+private final class ThumbnailImageCache {
+  static let shared = ThumbnailImageCache()
+
+  private let storage = NSCache<NSString, NSImage>()
+
+  init() {
+    storage.countLimit = 600
+    storage.totalCostLimit = 160 * 1024 * 1024
+  }
+
+  func image(for key: String) -> NSImage? {
+    storage.object(forKey: key as NSString)
+  }
+
+  func store(_ image: NSImage, for key: String) {
+    let cost = max(1, Int(image.size.width * image.size.height * 4))
+    storage.setObject(image, forKey: key as NSString, cost: cost)
+  }
+}
+
+/// Fast scrolling can make dozens of rows appear at once. Capping concurrent
+/// decodes keeps the main thread responsive instead of saturating every core
+/// with image work. No delay is added to any single decode.
+private actor DecodeConcurrencyGate {
+  static let shared = DecodeConcurrencyGate()
+
+  private let limit = 3
+  private var active = 0
+  private var waiters: [CheckedContinuation<Void, Never>] = []
+
+  func acquire() async {
+    if active < limit {
+      active += 1
+      return
+    }
+    await withCheckedContinuation { continuation in
+      waiters.append(continuation)
+    }
+  }
+
+  func release() {
+    if waiters.isEmpty {
+      active -= 1
+    } else {
+      waiters.removeFirst().resume()
+    }
+  }
+}
 
 @Observable
 class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
@@ -169,18 +223,34 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     let target = Self.thumbnailImageSize
     let scale = Self.imageScale
     let key = Self.cacheKey(version: Self.thumbnailCacheVersion, size: target, scale: scale)
+    let sharedKey = "\(ObjectIdentifier(item.item))-\(key)"
 
     if thumbnailCacheKey == key {
       if thumbnailImage != nil || thumbnailImageGenerationTask != nil { return }
     }
 
+    // A row coming back into view can reuse a decode made by another decorator
+    // or an earlier pass without touching the image pipeline at all.
+    if let cached = ThumbnailImageCache.shared.image(for: sharedKey) {
+      if thumbnailImage == nil { thumbnailImage = cached }
+      thumbnailCacheKey = key
+      return
+    }
+
     thumbnailImageGenerationTask?.cancel()
     thumbnailDecodeGeneration += 1
     let generation = thumbnailDecodeGeneration
-    thumbnailImage = nil
+    // Keep the last good image on screen while decoding. Clearing it here
+    // swapped the row to a text placeholder mid-scroll and made it jump.
     thumbnailCacheKey = key
     thumbnailImageGenerationTask = Task { [weak self] in
-      await self?.generateThumbnailImage(target: target, scale: scale, generation: generation, key: key)
+      await self?.generateThumbnailImage(
+        target: target,
+        scale: scale,
+        generation: generation,
+        key: key,
+        sharedKey: sharedKey
+      )
     }
   }
 
@@ -246,7 +316,8 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     target: NSSize,
     scale: CGFloat,
     generation: Int,
-    key: String
+    key: String,
+    sharedKey: String
   ) async {
     guard let source = imageSource else { return }
     let decoded = await ImageDecodePipeline.decode(
@@ -256,7 +327,9 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
       allowUpscaling: false
     )
     guard generation == thumbnailDecodeGeneration, let decoded else { return }
-    thumbnailImage = NSImage(cgImage: decoded.cgImage, size: decoded.displaySize)
+    let image = NSImage(cgImage: decoded.cgImage, size: decoded.displaySize)
+    ThumbnailImageCache.shared.store(image, for: sharedKey)
+    thumbnailImage = image
     thumbnailCacheKey = key
   }
 
@@ -365,7 +438,7 @@ private enum ImageSource: @unchecked Sendable {
 }
 
 private struct ImageCandidate: @unchecked Sendable {
-  let cgImage: CGImage
+  let source: CGImageSource
   let width: CGFloat
   let height: CGFloat
   let byteCount: Int
@@ -375,8 +448,10 @@ private struct ImageCandidate: @unchecked Sendable {
 
 /// Decodes image data or a Finder image file off the main thread, preserving
 /// the source aspect ratio and applying a single scale to fit the target size.
-/// Thumbnails and previews are decoded independently at their own point size
-/// and screen pixel scale, so neither is derived from an already-shrunk cache.
+/// ImageIO produces the thumbnail directly at the requested pixel size instead
+/// of first materializing the full-resolution bitmap — much cheaper while
+/// scrolling through many large photos. Thumbnails and previews are decoded
+/// independently at their own point size and screen pixel scale.
 private enum ImageDecodePipeline {
   nonisolated static func decode(
     _ source: ImageSource,
@@ -384,7 +459,8 @@ private enum ImageDecodePipeline {
     screenScale: CGFloat,
     allowUpscaling: Bool
   ) async -> DecodedImage? {
-    await Task.detached(priority: .utility) {
+    await DecodeConcurrencyGate.shared.acquire()
+    let result: DecodedImage? = await Task.detached(priority: .utility) {
       let dataValues: [Data]
       switch source {
       case .data(let value):
@@ -413,34 +489,42 @@ private enum ImageDecodePipeline {
       let pixelScale = max(1, screenScale)
       let pixelWidth = max(1, Int((best.width * scale * pixelScale).rounded()))
       let pixelHeight = max(1, Int((best.height * scale * pixelScale).rounded()))
-      let colorSpace = best.cgImage.colorSpace ?? CGColorSpaceCreateDeviceRGB()
-      guard let context = CGContext(
-        data: nil,
-        width: pixelWidth,
-        height: pixelHeight,
-        bitsPerComponent: 8,
-        bytesPerRow: 0,
-        space: colorSpace,
-        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+      let options: [CFString: Any] = [
+        kCGImageSourceCreateThumbnailFromImageAlways: true,
+        kCGImageSourceThumbnailMaxPixelSize: max(pixelWidth, pixelHeight),
+        kCGImageSourceCreateThumbnailWithTransform: true,
+        kCGImageSourceShouldCacheImmediately: true
+      ]
+      guard let cgImage = CGImageSourceCreateThumbnailAtIndex(
+        best.source, 0, options as CFDictionary
       ) else { return nil }
 
-      context.interpolationQuality = .high
-      context.draw(best.cgImage, in: CGRect(x: 0, y: 0, width: pixelWidth, height: pixelHeight))
-      guard let cgImage = context.makeImage() else { return nil }
+      // Size from the pixels we actually got, so the aspect ratio is never
+      // stretched by ImageIO's rounding of the max-pixel limit.
       return DecodedImage(
         cgImage: cgImage,
-        displaySize: NSSize(width: best.width * scale, height: best.height * scale)
+        displaySize: NSSize(
+          width: CGFloat(cgImage.width) / pixelScale,
+          height: CGFloat(cgImage.height) / pixelScale
+        )
       )
     }.value
+    await DecodeConcurrencyGate.shared.release()
+    return result
   }
 
   nonisolated private static func candidate(from data: Data) -> ImageCandidate? {
-    guard NSImage(data: data) != nil,
-          let bitmap = NSBitmapImageRep(data: data),
-          let cgImage = bitmap.cgImage else { return nil }
-    let width = CGFloat(cgImage.width)
-    let height = CGFloat(cgImage.height)
-    guard width > 0, height > 0 else { return nil }
-    return ImageCandidate(cgImage: cgImage, width: width, height: height, byteCount: data.count)
+    guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+          CGImageSourceGetCount(source) > 0,
+          let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+          let pixelWidth = properties[kCGImagePropertyPixelWidth] as? Int,
+          let pixelHeight = properties[kCGImagePropertyPixelHeight] as? Int,
+          pixelWidth > 0, pixelHeight > 0 else { return nil }
+    return ImageCandidate(
+      source: source,
+      width: CGFloat(pixelWidth),
+      height: CGFloat(pixelHeight),
+      byteCount: data.count
+    )
   }
 }
